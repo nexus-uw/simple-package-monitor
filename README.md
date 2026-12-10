@@ -41,7 +41,7 @@ The report includes pending changes from `apt-get -s upgrade` and packages that 
 The server image speaks plain HTTP and must be fronted by Caddy or nginx for TLS. Do not publish port 8080 on a public interface.
 
 ```
-docker build -t spm-server .
+docker build --build-arg VERSION="$(sh scripts/version.sh)" -t spm-server .
 docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges:true -p 127.0.0.1:8080:8080 -v spm-data:/data spm-server
 ```
 

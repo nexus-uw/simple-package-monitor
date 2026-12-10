@@ -5,16 +5,21 @@ FROM --platform=$BUILDPLATFORM golang:1.27.5@sha256:6db9523eb7ed8157357b9730693b
 WORKDIR /src
 COPY go.mod ./
 COPY cmd/spm-server/main.go ./cmd/spm-server/main.go
+COPY internal/buildinfo/version.go ./internal/buildinfo/version.go
 
 ARG TARGETOS
 ARG TARGETARCH
+# Same semver the Makefile stamps into the binaries. Git is not in the
+# build context, so CI passes scripts/version.sh. The default is a valid
+# semver for a local docker build that does not set the arg.
+ARG VERSION=0.0.0-dev
 # e_machine is little-endian: amd64 is 3e00, arm64 is b700.
 RUN mkdir -p /out/data \
     && chown 65532:65532 /out/data \
     && chmod 0755 /out/data \
     && test -n "$TARGETOS" && test -n "$TARGETARCH" \
     && CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \
-       go build -trimpath -ldflags='-s -w' -o /out/spm-server ./cmd/spm-server \
+       go build -trimpath -ldflags="-s -w -X github.com/nexus-uw/simple-package-monitor/internal/buildinfo.Version=${VERSION}" -o /out/spm-server ./cmd/spm-server \
     && machine=$(od -An -t x1 -j 18 -N 2 /out/spm-server | tr -d ' \n') \
     && case "${TARGETARCH}:${machine}" in \
          amd64:3e00|arm64:b700) ;; \
