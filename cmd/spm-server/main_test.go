@@ -1,0 +1,171 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"io"
+	"net"
+	"net/http"
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestHealthz(t *testing.T) {
+	srv := http.Server{Handler: newMux(), ReadHeaderTimeout: time.Second}
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	go srv.Serve(ln)
+	t.Cleanup(func() { srv.Close() })
+
+	base := "http://" + ln.Addr().String()
+	resp, err := http.Get(base + "/healthz")
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, err := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resp.StatusCode != http.StatusOK || string(body) != "ok\n" {
+		t.Fatalf("healthz status %d body %q", resp.StatusCode, body)
+	}
+	if ct := resp.Header.Get("Content-Type"); !strings.Contains(ct, "text/plain") {
+		t.Fatalf("content-type %q", ct)
+	}
+
+	resp, err = http.Get(base + "/hosts")
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusNotFound {
+		t.Fatalf("GET /hosts status %d", resp.StatusCode)
+	}
+
+	req, err := http.NewRequest(http.MethodPost, base+"/healthz", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp, err = http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusNotFound {
+		t.Fatalf("POST /healthz status %d", resp.StatusCode)
+	}
+}
+
+func TestHealthcheckCommand(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := &http.Server{Handler: newMux(), ReadHeaderTimeout: time.Second}
+	go srv.Serve(ln)
+	t.Cleanup(func() { srv.Close() })
+
+	getenv := func(k string) string {
+		if k == "SPM_LISTEN_ADDR" {
+			return ln.Addr().String()
+		}
+		return ""
+	}
+	var errBuf bytes.Buffer
+	if code := run([]string{"healthcheck"}, getenv, &errBuf, context.Background()); code != 0 {
+		t.Fatalf("exit %d stderr %s", code, errBuf.String())
+	}
+	if errBuf.Len() != 0 {
+		t.Fatalf("stderr %s", errBuf.String())
+	}
+
+	errBuf.Reset()
+	missing := func(string) string { return "127.0.0.1:1" }
+	if code := run([]string{"healthcheck"}, missing, &errBuf, context.Background()); code == 0 {
+		t.Fatal("expected healthcheck failure")
+	}
+}
+
+func TestUsageAndListenAddr(t *testing.T) {
+	var errBuf bytes.Buffer
+	if code := run([]string{"--help"}, func(string) string { return "" }, &errBuf, context.Background()); code != 0 {
+		t.Fatalf("help exit %d", code)
+	}
+	if !strings.Contains(errBuf.String(), "SPM_LISTEN_ADDR") {
+		t.Fatalf("help: %s", errBuf.String())
+	}
+	errBuf.Reset()
+	if code := run([]string{"nope"}, func(string) string { return "" }, &errBuf, context.Background()); code != 2 {
+		t.Fatalf("unknown exit %d", code)
+	}
+	if code := run([]string{"healthcheck", "extra"}, func(string) string { return "" }, io.Discard, context.Background()); code != 2 {
+		t.Fatalf("extra exit %d", code)
+	}
+
+	if got := listenAddr(func(string) string { return "" }); got != ":8080" {
+		t.Fatalf("default addr %q", got)
+	}
+	if got := listenAddr(func(string) string { return " :9090 " }); got != ":9090" {
+		t.Fatalf("trimmed addr %q", got)
+	}
+
+	u, err := healthURL(":8080")
+	if err != nil || u != "http://127.0.0.1:8080/healthz" {
+		t.Fatalf("wildcard url %q %v", u, err)
+	}
+	u, err = healthURL("0.0.0.0:8080")
+	if err != nil || u != "http://127.0.0.1:8080/healthz" {
+		t.Fatalf("v4 wildcard url %q %v", u, err)
+	}
+	u, err = healthURL("[::]:8080")
+	if err != nil || u != "http://[::1]:8080/healthz" {
+		t.Fatalf("v6 wildcard url %q %v", u, err)
+	}
+	if _, err := healthURL("not-an-addr"); err == nil {
+		t.Fatal("expected error")
+	}
+}
+
+func TestServeShutsDownWhenContextEnds(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan int, 1)
+	go func() {
+		done <- serveListener(ctx, ln, io.Discard)
+	}()
+
+	url := "http://" + ln.Addr().String() + "/healthz"
+	deadline := time.Now().Add(2 * time.Second)
+	var resp *http.Response
+	for {
+		resp, err = http.Get(url)
+		if err == nil {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("server did not start: %v", err)
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("status %d", resp.StatusCode)
+	}
+
+	cancel()
+	select {
+	case code := <-done:
+		if code != 0 {
+			t.Fatalf("exit %d", code)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("shutdown timed out")
+	}
+}

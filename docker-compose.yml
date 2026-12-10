@@ -1,0 +1,24 @@
+# Plain HTTP only. Terminate TLS with Caddy or nginx.
+# The port is bound to 127.0.0.1 for a proxy on the host. To keep it off the
+# host interfaces, delete ports and put the proxy on this Docker network.
+
+services:
+  spm-server:
+    image: ghcr.io/nexus-uw/simple-package-monitor:master
+    build: .
+    restart: unless-stopped
+    user: "65532:65532"
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    ports:
+      - "127.0.0.1:8080:8080"
+    environment:
+      SPM_LISTEN_ADDR: ":8080"
+    volumes:
+      - spm-data:/data
+
+volumes:
+  spm-data:
