@@ -82,13 +82,18 @@ Version: 1
 	const aptOut = "Inst openssl [3.5.1-1] (3.5.4-1~deb13u1 Debian-Security:13/stable-security [amd64])\n" +
 		"Inst curl [8.14.1-2] (8.14.1-2+deb13u1 Debian:13/stable [amd64])\n" +
 		"Conf openssl (3.5.4-1~deb13u1 Debian-Security:13/stable-security [amd64])\n"
+	const distOut = aptOut +
+		"Inst linux-image-6.12.63+deb13-amd64 (6.12.63-1 Debian:13/stable [amd64])\n"
 
 	got := Collect(context.Background(), Options{
 		Root:         root,
 		AgentVersion: "0.1.0",
 		Now:          func() time.Time { return when },
 		Hostname:     func() (string, error) { return "web1", nil },
-		Apt:          func(context.Context) (string, error) { return aptOut, nil },
+		AptUpgrade:   func(context.Context) (string, error) { return aptOut, nil },
+		AptDistUpgrade: func(context.Context) (string, error) {
+			return distOut, nil
+		},
 	})
 	if err := report.Validate(got); err != nil {
 		t.Fatal(err)
@@ -117,11 +122,14 @@ Version: 1
 	if got.Apt.ListsUpdatedAt == nil || !got.Apt.ListsUpdatedAt.Equal(newT) {
 		t.Fatalf("lists mtime %v", got.Apt.ListsUpdatedAt)
 	}
-	if got.Apt.PendingCount != 2 || got.Apt.SecurityCount != 1 {
+	if got.Apt.PendingCount != 3 || got.Apt.SecurityCount != 1 {
 		t.Fatalf("counts pending=%d security=%d", got.Apt.PendingCount, got.Apt.SecurityCount)
 	}
-	if got.Apt.Packages[0].Name != "openssl" || !got.Apt.Packages[0].Security {
+	if got.Apt.Packages[0].Name != "openssl" || !got.Apt.Packages[0].Security || got.Apt.Packages[0].HeldBack {
 		t.Fatalf("first package %+v", got.Apt.Packages[0])
+	}
+	if got.Apt.Packages[2].Name != "linux-image-6.12.63+deb13-amd64" || !got.Apt.Packages[2].HeldBack {
+		t.Fatalf("held back package %+v", got.Apt.Packages[2])
 	}
 	if len(got.Errors) != 0 {
 		t.Fatalf("unexpected errors %v", got.Errors)
@@ -154,7 +162,10 @@ func TestNoKernelPackageRepeatsRunning(t *testing.T) {
 		Root:     root,
 		Now:      func() time.Time { return time.Date(2026, 12, 10, 0, 0, 0, 0, time.UTC) },
 		Hostname: func() (string, error) { return "h", nil },
-		Apt: func(context.Context) (string, error) {
+		AptUpgrade: func(context.Context) (string, error) {
+			return "0 upgraded, 0 newly installed, 0 to remove and 0 not upgraded.\n", nil
+		},
+		AptDistUpgrade: func(context.Context) (string, error) {
 			return "0 upgraded, 0 newly installed, 0 to remove and 0 not upgraded.\n", nil
 		},
 	})
@@ -188,34 +199,42 @@ func TestRunAptGetIsSimulateOnly(t *testing.T) {
 	t.Setenv("APT_CONFIG", "/tmp/should-not-leak")
 	t.Setenv("SPM_SECRET", "nope")
 
-	out, err := runAptGet(context.Background())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(out, "0 upgraded") {
-		t.Fatalf("stdout %q", out)
-	}
-	raw, err := os.ReadFile(log)
-	if err != nil {
-		t.Fatal(err)
-	}
-	lines := strings.Split(strings.TrimRight(string(raw), "\n"), "\n")
-	if len(lines) != 1+len(aptGetArgs()) {
-		t.Fatalf("recorded argv %q", lines)
-	}
-	if !strings.HasPrefix(lines[0], "/") || filepath.Base(lines[0]) != "apt-get" {
-		t.Fatalf("argv0 %q", lines[0])
-	}
-	gotArgs := lines[1:]
-	want := aptGetArgs()
-	if strings.Join(gotArgs, "\n") != strings.Join(want, "\n") {
-		t.Fatalf("args\n got  %q\n want %q", gotArgs, want)
-	}
-	for _, a := range gotArgs {
-		switch a {
-		case "update", "install", "dist-upgrade", "full-upgrade", "remove", "purge", "sh", "-c":
-			t.Fatalf("forbidden argument %q in %q", a, gotArgs)
+	for _, sub := range []string{"upgrade", "dist-upgrade"} {
+		out, err := runAptSim(context.Background(), sub)
+		if err != nil {
+			t.Fatal(err)
 		}
+		if !strings.Contains(out, "0 upgraded") {
+			t.Fatalf("stdout %q", out)
+		}
+		raw, err := os.ReadFile(log)
+		if err != nil {
+			t.Fatal(err)
+		}
+		lines := strings.Split(strings.TrimRight(string(raw), "\n"), "\n")
+		want := aptGetArgs(sub)
+		if len(lines) != 1+len(want) {
+			t.Fatalf("recorded argv %q", lines)
+		}
+		if !strings.HasPrefix(lines[0], "/") || filepath.Base(lines[0]) != "apt-get" {
+			t.Fatalf("argv0 %q", lines[0])
+		}
+		gotArgs := lines[1:]
+		if strings.Join(gotArgs, "\n") != strings.Join(want, "\n") {
+			t.Fatalf("args\n got  %q\n want %q", gotArgs, want)
+		}
+		if gotArgs[len(gotArgs)-1] != sub {
+			t.Fatalf("subcommand %q", gotArgs)
+		}
+		for _, a := range gotArgs[:len(gotArgs)-1] {
+			switch a {
+			case "update", "install", "upgrade", "dist-upgrade", "full-upgrade", "remove", "purge", "sh", "-c":
+				t.Fatalf("forbidden argument %q in %q", a, gotArgs)
+			}
+		}
+	}
+	if _, err := runAptSim(context.Background(), "update"); err == nil {
+		t.Fatal("update was accepted")
 	}
 	env, err := os.ReadFile(envLog)
 	if err != nil {

@@ -9,6 +9,9 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/nexus-uw/simple-package-monitor/internal/buildinfo"
+	"github.com/nexus-uw/simple-package-monitor/internal/semver"
 )
 
 func TestHealthz(t *testing.T) {
@@ -76,7 +79,7 @@ func TestHealthcheckCommand(t *testing.T) {
 		return ""
 	}
 	var errBuf bytes.Buffer
-	if code := run([]string{"healthcheck"}, getenv, &errBuf, context.Background()); code != 0 {
+	if code := run([]string{"healthcheck"}, getenv, io.Discard, &errBuf, context.Background()); code != 0 {
 		t.Fatalf("exit %d stderr %s", code, errBuf.String())
 	}
 	if errBuf.Len() != 0 {
@@ -85,24 +88,24 @@ func TestHealthcheckCommand(t *testing.T) {
 
 	errBuf.Reset()
 	missing := func(string) string { return "127.0.0.1:1" }
-	if code := run([]string{"healthcheck"}, missing, &errBuf, context.Background()); code == 0 {
+	if code := run([]string{"healthcheck"}, missing, io.Discard, &errBuf, context.Background()); code == 0 {
 		t.Fatal("expected healthcheck failure")
 	}
 }
 
 func TestUsageAndListenAddr(t *testing.T) {
 	var errBuf bytes.Buffer
-	if code := run([]string{"--help"}, func(string) string { return "" }, &errBuf, context.Background()); code != 0 {
+	if code := run([]string{"--help"}, func(string) string { return "" }, io.Discard, &errBuf, context.Background()); code != 0 {
 		t.Fatalf("help exit %d", code)
 	}
-	if !strings.Contains(errBuf.String(), "SPM_LISTEN_ADDR") {
+	if !strings.Contains(errBuf.String(), "SPM_LISTEN_ADDR") || !strings.Contains(errBuf.String(), "--version") {
 		t.Fatalf("help: %s", errBuf.String())
 	}
 	errBuf.Reset()
-	if code := run([]string{"nope"}, func(string) string { return "" }, &errBuf, context.Background()); code != 2 {
+	if code := run([]string{"nope"}, func(string) string { return "" }, io.Discard, &errBuf, context.Background()); code != 2 {
 		t.Fatalf("unknown exit %d", code)
 	}
-	if code := run([]string{"healthcheck", "extra"}, func(string) string { return "" }, io.Discard, context.Background()); code != 2 {
+	if code := run([]string{"healthcheck", "extra"}, func(string) string { return "" }, io.Discard, io.Discard, context.Background()); code != 2 {
 		t.Fatalf("extra exit %d", code)
 	}
 
@@ -167,5 +170,19 @@ func TestServeShutsDownWhenContextEnds(t *testing.T) {
 		}
 	case <-time.After(3 * time.Second):
 		t.Fatal("shutdown timed out")
+	}
+}
+
+func TestVersion(t *testing.T) {
+	var out, errBuf bytes.Buffer
+	if code := run([]string{"--version"}, func(string) string { return "" }, &out, &errBuf, context.Background()); code != 0 {
+		t.Fatalf("exit %d stderr %s", code, errBuf.String())
+	}
+	got := strings.TrimSpace(out.String())
+	if got != buildinfo.Version {
+		t.Fatalf("printed %q, buildinfo %q", got, buildinfo.Version)
+	}
+	if !semver.Valid(got) {
+		t.Fatalf("version %q is not semver", got)
 	}
 }

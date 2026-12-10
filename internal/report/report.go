@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"io"
 	"time"
+
+	"github.com/nexus-uw/simple-package-monitor/internal/semver"
 )
 
 // SchemaVersion is the only report schema this milestone emits.
@@ -63,12 +65,15 @@ type Apt struct {
 }
 
 // Package is one package a simulated upgrade would unpack.
+// HeldBack is true when apt-get upgrade keeps the package back and only
+// apt-get dist-upgrade would change it (a new kernel image, for example).
 type Package struct {
 	Name      string `json:"name"`
 	Arch      string `json:"arch"`
 	Installed string `json:"installed"`
 	Candidate string `json:"candidate"`
 	Security  bool   `json:"security"`
+	HeldBack  bool   `json:"held_back"`
 	Origin    string `json:"origin"`
 }
 
@@ -104,8 +109,8 @@ func Validate(r Report) error {
 	if r.SchemaVersion != SchemaVersion {
 		return fmt.Errorf("schema_version is %d, want %d", r.SchemaVersion, SchemaVersion)
 	}
-	if r.AgentVersion == "" {
-		return fmt.Errorf("agent_version is empty")
+	if !semver.Valid(r.AgentVersion) {
+		return fmt.Errorf("agent_version %q is not valid semver", r.AgentVersion)
 	}
 	if r.ReportedAt.IsZero() {
 		return fmt.Errorf("reported_at is empty")

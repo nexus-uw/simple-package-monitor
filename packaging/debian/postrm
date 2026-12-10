@@ -1,0 +1,17 @@
+#!/bin/sh
+set -eu
+
+if [ "${1:-}" != "purge" ]; then
+	exit 0
+fi
+
+rm -f /etc/spm/agent.conf
+if [ -d /etc/spm ]; then
+	rmdir /etc/spm 2>/dev/null || true
+fi
+if getent passwd spm >/dev/null 2>&1; then
+	deluser --system spm >/dev/null 2>&1 || true
+fi
+if getent group spm >/dev/null 2>&1; then
+	delgroup --system --only-if-empty spm >/dev/null 2>&1 || true
+fi

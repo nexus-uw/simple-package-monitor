@@ -15,20 +15,29 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"github.com/nexus-uw/simple-package-monitor/internal/buildinfo"
 )
 
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
-	code := run(os.Args[1:], os.Getenv, os.Stderr, ctx)
+	code := run(os.Args[1:], os.Getenv, os.Stdout, os.Stderr, ctx)
 	stop()
 	os.Exit(code)
 }
 
-func run(args []string, getenv func(string) string, stderr io.Writer, ctx context.Context) int {
+func run(args []string, getenv func(string) string, stdout, stderr io.Writer, ctx context.Context) int {
 	if len(args) == 0 {
 		return serve(ctx, listenAddr(getenv), stderr)
 	}
 	switch args[0] {
+	case "--version", "-version":
+		if len(args) != 1 {
+			usage(stderr)
+			return 2
+		}
+		fmt.Fprintln(stdout, buildinfo.Version)
+		return 0
 	case "healthcheck":
 		if len(args) != 1 {
 			usage(stderr)
@@ -46,9 +55,10 @@ func run(args []string, getenv func(string) string, stderr io.Writer, ctx contex
 }
 
 func usage(w io.Writer) {
-	fmt.Fprintf(w, "Usage: spm-server [healthcheck]\n\n")
+	fmt.Fprintf(w, "Usage: spm-server [--version|healthcheck]\n\n")
 	fmt.Fprintf(w, "Serves plain HTTP. A reverse proxy terminates TLS.\n")
 	fmt.Fprintf(w, "SPM_LISTEN_ADDR is the listen address (default :8080).\n\n")
+	fmt.Fprintf(w, "  spm-server --version    print the version and exit\n")
 	fmt.Fprintf(w, "  spm-server healthcheck  GET local /healthz and exit 0 on 200 ok\n")
 }
 

@@ -1,8 +1,9 @@
 // Package collect gathers a schema v1 report from the local system.
 //
-// Every check is read-only and runs as the calling user. The only process
-// the collector starts is `apt-get -s upgrade`. It does not refresh package
-// lists, take locks it needs privileges for, or open a network connection.
+// Every check is read-only and runs as the calling user. The only processes
+// the collector starts are `apt-get -s upgrade` and `apt-get -s dist-upgrade`.
+// It does not refresh package lists, take locks it needs privileges for, or
+// open a network connection. The HTTPS push lives outside this package.
 package collect
 
 import (
@@ -36,7 +37,11 @@ type Options struct {
 	AgentVersion string
 	Now          func() time.Time
 	Hostname     func() (string, error)
-	Apt          func(ctx context.Context) (string, error)
+	// AptUpgrade and AptDistUpgrade override the two simulations. Leave both
+	// nil to run apt-get. Tests set both; a nil dist-upgrade hook is the
+	// real command, which tests must not leave unset.
+	AptUpgrade     func(ctx context.Context) (string, error)
+	AptDistUpgrade func(ctx context.Context) (string, error)
 }
 
 // Collect builds a report. Individual check failures are stored in Errors
@@ -51,8 +56,15 @@ func Collect(ctx context.Context, opt Options) report.Report {
 	if opt.Hostname == nil {
 		opt.Hostname = os.Hostname
 	}
-	if opt.Apt == nil {
-		opt.Apt = runAptGet
+	if opt.AptUpgrade == nil {
+		opt.AptUpgrade = func(ctx context.Context) (string, error) {
+			return runAptSim(ctx, "upgrade")
+		}
+	}
+	if opt.AptDistUpgrade == nil {
+		opt.AptDistUpgrade = func(ctx context.Context) (string, error) {
+			return runAptSim(ctx, "dist-upgrade")
+		}
 	}
 
 	r := report.New(opt.AgentVersion, opt.Now())
@@ -141,28 +153,48 @@ func Collect(ctx context.Context, opt Options) report.Report {
 		r.Apt.ListsUpdatedAt = &mt
 	}
 
-	output, aptErr := opt.Apt(ctx)
-	if aptErr != nil {
-		addErr(&r, "apt-get -s upgrade: %s", aptErr.Error())
+	upOut, upErr := opt.AptUpgrade(ctx)
+	if upErr != nil {
+		addErr(&r, "apt-get -s upgrade: %s", upErr.Error())
 	}
-	pkgsParsed, bad := aptparse.Parse(output)
-	r.Apt.Packages = pkgsParsed
-	r.Apt.PendingCount = len(pkgsParsed)
+	distOut, distErr := opt.AptDistUpgrade(ctx)
+	if distErr != nil {
+		addErr(&r, "apt-get -s dist-upgrade: %s", distErr.Error())
+	}
+	upPkgs, upBad := aptparse.Parse(upOut)
+	distPkgs, distBad := aptparse.Parse(distOut)
+	// A failed upgrade with no Inst lines must not mark every dist-upgrade
+	// package held back; that would hide ordinary pending updates.
+	var merged []report.Package
+	if upErr != nil && len(upPkgs) == 0 {
+		merged = distPkgs
+	} else {
+		merged = mergeSimulations(upPkgs, distPkgs)
+	}
+	if merged == nil {
+		merged = []report.Package{}
+	}
+	r.Apt.Packages = merged
+	r.Apt.PendingCount = len(merged)
 	sec := 0
-	for _, p := range pkgsParsed {
+	for _, p := range merged {
 		if p.Security {
 			sec++
 		}
 	}
 	r.Apt.SecurityCount = sec
-	const maxBad = 20
-	for i, line := range bad {
-		if i == maxBad {
-			addErr(&r, "apt: %d further unrecognized upgrade lines", len(bad)-maxBad)
-			break
+	noteBad := func(which string, bad []string) {
+		const maxBad = 20
+		for i, line := range bad {
+			if i == maxBad {
+				addErr(&r, "apt %s: %d further unrecognized upgrade lines", which, len(bad)-maxBad)
+				return
+			}
+			addErr(&r, "apt %s: unrecognized upgrade line: %s", which, oneLine(line, 200))
 		}
-		addErr(&r, "apt: unrecognized upgrade line: %s", oneLine(line, 200))
 	}
+	noteBad("upgrade", upBad)
+	noteBad("dist-upgrade", distBad)
 
 	return r
 }

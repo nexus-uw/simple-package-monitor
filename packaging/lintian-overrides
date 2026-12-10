@@ -1,0 +1,5 @@
+# Static Go binary (CGO_ENABLED=0). It does not link libc on purpose.
+statically-linked-binary [usr/bin/spm-agent]
+
+# The host token lives here. The file is root:spm mode 0640, not world-readable.
+non-standard-file-perm 0640 != 0644 [etc/spm/agent.conf]
