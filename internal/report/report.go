@@ -1,0 +1,147 @@
+// Package report is the schema v1 document the agent prints and, later,
+// posts to the server. Field names and meaning match the design doc.
+package report
+
+import (
+	"encoding/json"
+	"fmt"
+	"io"
+	"time"
+)
+
+// SchemaVersion is the only report schema this milestone emits.
+const SchemaVersion = 1
+
+// Report is one host's package status.
+type Report struct {
+	SchemaVersion  int            `json:"schema_version"`
+	AgentVersion   string         `json:"agent_version"`
+	ReportedAt     time.Time      `json:"reported_at"`
+	Host           Host           `json:"host"`
+	UptimeSeconds  int64          `json:"uptime_seconds"`
+	Kernel         Kernel         `json:"kernel"`
+	RebootRequired RebootRequired `json:"reboot_required"`
+	Apt            Apt            `json:"apt"`
+	Errors         []string       `json:"errors"`
+}
+
+// Host identifies the machine. MachineIDHash is omitted when /etc/machine-id
+// cannot be read. It is sha256 of the id, never the raw id.
+type Host struct {
+	Hostname      string `json:"hostname"`
+	MachineIDHash string `json:"machine_id_hash,omitempty"`
+	OS            OS     `json:"os"`
+}
+
+// OS is the subset of /etc/os-release the dashboard shows.
+type OS struct {
+	ID         string `json:"id"`
+	VersionID  string `json:"version_id"`
+	PrettyName string `json:"pretty_name"`
+}
+
+// Kernel is the running release and the newest installed linux-image release.
+// Both are uname -r style strings. Drift is running != newest_installed.
+type Kernel struct {
+	Running         string `json:"running"`
+	NewestInstalled string `json:"newest_installed"`
+}
+
+// RebootRequired mirrors /run/reboot-required and reboot-required.pkgs.
+type RebootRequired struct {
+	Required bool     `json:"required"`
+	Packages []string `json:"packages"`
+}
+
+// Apt is the simulated upgrade. ListsUpdatedAt is omitted when the list
+// directory has no list files, so a missing timestamp is not a fake epoch.
+type Apt struct {
+	ListsUpdatedAt *time.Time `json:"lists_updated_at,omitempty"`
+	PendingCount   int        `json:"pending_count"`
+	SecurityCount  int        `json:"security_count"`
+	Packages       []Package  `json:"packages"`
+}
+
+// Package is one package a simulated upgrade would unpack.
+type Package struct {
+	Name      string `json:"name"`
+	Arch      string `json:"arch"`
+	Installed string `json:"installed"`
+	Candidate string `json:"candidate"`
+	Security  bool   `json:"security"`
+	Origin    string `json:"origin"`
+}
+
+// New returns a report with the slices set to empty arrays so JSON encodes
+// them as [] rather than null.
+func New(agentVersion string, reportedAt time.Time) Report {
+	return Report{
+		SchemaVersion: SchemaVersion,
+		AgentVersion:  agentVersion,
+		ReportedAt:    reportedAt.UTC().Truncate(time.Second),
+		Errors:        []string{},
+		RebootRequired: RebootRequired{
+			Packages: []string{},
+		},
+		Apt: Apt{
+			Packages: []Package{},
+		},
+	}
+}
+
+// Write encodes r as indented JSON, followed by a newline.
+func Write(w io.Writer, r Report) error {
+	enc := json.NewEncoder(w)
+	enc.SetEscapeHTML(false)
+	enc.SetIndent("", "  ")
+	return enc.Encode(r)
+}
+
+// Validate checks structural consistency of a schema v1 report.
+// It does not require every collector to have succeeded: a degraded report
+// still has schema_version 1, with the failure named in errors.
+func Validate(r Report) error {
+	if r.SchemaVersion != SchemaVersion {
+		return fmt.Errorf("schema_version is %d, want %d", r.SchemaVersion, SchemaVersion)
+	}
+	if r.AgentVersion == "" {
+		return fmt.Errorf("agent_version is empty")
+	}
+	if r.ReportedAt.IsZero() {
+		return fmt.Errorf("reported_at is empty")
+	}
+	if r.Errors == nil {
+		return fmt.Errorf("errors is null")
+	}
+	if r.Apt.Packages == nil {
+		return fmt.Errorf("apt.packages is null")
+	}
+	if r.RebootRequired.Packages == nil {
+		return fmt.Errorf("reboot_required.packages is null")
+	}
+	if r.Apt.PendingCount != len(r.Apt.Packages) {
+		return fmt.Errorf("pending_count %d != %d packages", r.Apt.PendingCount, len(r.Apt.Packages))
+	}
+	sec := 0
+	for i, p := range r.Apt.Packages {
+		if p.Name == "" {
+			return fmt.Errorf("packages[%d] has an empty name", i)
+		}
+		if p.Candidate == "" {
+			return fmt.Errorf("package %s has an empty candidate version", p.Name)
+		}
+		if p.Security {
+			sec++
+			if p.Origin == "" {
+				return fmt.Errorf("package %s is marked security with an empty origin", p.Name)
+			}
+		}
+	}
+	if r.Apt.SecurityCount != sec {
+		return fmt.Errorf("security_count %d != %d security packages", r.Apt.SecurityCount, sec)
+	}
+	if sec > r.Apt.PendingCount {
+		return fmt.Errorf("security_count %d exceeds pending_count %d", sec, r.Apt.PendingCount)
+	}
+	return nil
+}

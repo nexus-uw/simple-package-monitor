@@ -1,0 +1,3 @@
+# name arch installed candidate security origin
+spm-fixture-other all 1.0 1.1 other Debian:12-updates/oldstable-updates
+spm-fixture-sec all 1.0 1.1 security Debian-Security:12/oldstable-security
