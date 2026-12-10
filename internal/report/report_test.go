@@ -98,6 +98,13 @@ func TestEmptySlicesEncodeAsArrays(t *testing.T) {
 	}
 }
 
+func TestValidateRejectsBadAgentVersion(t *testing.T) {
+	r := New("v1.2.3", time.Now().UTC())
+	if err := Validate(r); err == nil {
+		t.Fatal("expected invalid semver to fail")
+	}
+}
+
 func TestValidateRejectsInconsistentCounts(t *testing.T) {
 	r := New("0.1.0", time.Now().UTC())
 	r.Apt.Packages = []Package{{Name: "openssl", Candidate: "1", Security: true, Origin: "Debian-Security:12/stable-security"}}

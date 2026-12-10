@@ -1,7 +1,8 @@
 # Simple package monitor. CGO stays off so the binaries are static and the
 # agent does not link a C library.
 GO ?= go
-VERSION ?= 0.1.0
+# vX.Y.Z on this commit, otherwise 0.0.0-dev+<sha>. See docs/versioning.md.
+VERSION ?= $(shell sh scripts/version.sh)
 GOOS ?= linux
 LDFLAGS := -s -w -X github.com/nexus-uw/simple-package-monitor/internal/buildinfo.Version=$(VERSION)
 

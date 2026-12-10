@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/nexus-uw/simple-package-monitor/internal/api"
 	"github.com/nexus-uw/simple-package-monitor/internal/buildinfo"
 )
 
@@ -69,40 +70,68 @@ func Endpoint(serverURL string) (string, error) {
 	if u.RawQuery != "" || u.Fragment != "" {
 		return "", errors.New("server URL must not include a query or fragment")
 	}
-	u.Path = "/api/v1/report"
+	u.Path = api.V1 + "report"
 	u.RawQuery = ""
 	u.Fragment = ""
 	return u.String(), nil
 }
 
+// Result is the non-fatal part of a push. Warnings are already safe to log:
+// they do not contain the bearer token.
+type Result struct {
+	Warnings []string
+}
+
+// UserAgent is the header sent with a report.
+// version is the agent semver. An empty OS id or arch becomes "unknown".
+// An empty version_id is omitted, so the form is still "(<os id> <version_id>; <arch>)"
+// when the distro has a version.
+func UserAgent(version, osID, versionID, arch string) string {
+	if osID == "" {
+		osID = "unknown"
+	}
+	if arch == "" {
+		arch = "unknown"
+	}
+	if versionID == "" {
+		return fmt.Sprintf("spm-agent/%s (%s; %s)", version, osID, arch)
+	}
+	return fmt.Sprintf("spm-agent/%s (%s %s; %s)", version, osID, versionID, arch)
+}
+
 // Post sends body to the ingest endpoint with a bearer token.
+// userAgent is sent as User-Agent; an empty value uses spm-agent/<build version>.
 // A nil client uses NewHTTPSClient. Success is HTTP 202 only.
-// Network errors and 408/429/5xx are retried. The token is never included
-// in a returned error.
-func Post(ctx context.Context, client *http.Client, serverURL, token string, body []byte) error {
+// Network errors and 408/429/5xx are retried. 410 Gone is not retried.
+// The token is never included in an error or a warning.
+func Post(ctx context.Context, client *http.Client, serverURL, token, userAgent string, body []byte) (Result, error) {
 	token = strings.TrimSpace(token)
 	if token == "" {
-		return errors.New("host token is empty")
+		return Result{}, errors.New("host token is empty")
 	}
 	endpoint, err := Endpoint(serverURL)
 	if err != nil {
-		return err
+		return Result{}, err
 	}
 	if client == nil {
 		client = NewHTTPSClient()
 	}
+	if userAgent == "" {
+		userAgent = UserAgent(buildinfo.Version, "", "", "")
+	}
 	var last error
+	var warns []string
 	for _, delay := range retryAfter {
 		if delay > 0 {
 			timer := time.NewTimer(delay)
 			select {
 			case <-ctx.Done():
 				timer.Stop()
-				return redact(ctx.Err(), token)
+				return Result{Warnings: warns}, redact(ctx.Err(), token)
 			case <-timer.C:
 			}
 		}
-		status, err := postOnce(ctx, client, endpoint, token, body)
+		status, hdr, err := postOnce(ctx, client, endpoint, token, userAgent, body)
 		if err != nil {
 			last = err
 			if ctx.Err() != nil {
@@ -110,33 +139,88 @@ func Post(ctx context.Context, client *http.Client, serverURL, token string, bod
 			}
 			continue
 		}
+		warns = headerWarnings(hdr, token)
 		if status == http.StatusAccepted {
-			return nil
+			return Result{Warnings: warns}, nil
+		}
+		if status == http.StatusGone {
+			return Result{Warnings: warns}, redact(errors.New("this agent's API version was removed; upgrade the spm-agent package"), token)
 		}
 		last = fmt.Errorf("server returned HTTP %d", status)
 		if !retryStatus(status) {
-			return redact(last, token)
+			return Result{Warnings: warns}, redact(last, token)
 		}
 	}
-	return redact(last, token)
+	return Result{Warnings: warns}, redact(last, token)
 }
 
-func postOnce(ctx context.Context, client *http.Client, endpoint, token string, body []byte) (int, error) {
+func postOnce(ctx context.Context, client *http.Client, endpoint, token, userAgent string, body []byte) (int, http.Header, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(body))
 	if err != nil {
-		return 0, err
+		return 0, nil, err
 	}
 	req.Header.Set("Authorization", "Bearer "+token)
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("User-Agent", "spm-agent/"+buildinfo.Version)
+	req.Header.Set("User-Agent", userAgent)
 	resp, err := client.Do(req)
 	if err != nil {
-		return 0, err
+		return 0, nil, err
 	}
 	defer resp.Body.Close()
 	// The design response is a bare status code. Do not read a body into
 	// the error path; a hostile server could echo the token there.
-	return resp.StatusCode, nil
+	return resp.StatusCode, resp.Header.Clone(), nil
+}
+
+func headerWarnings(h http.Header, token string) []string {
+	if h == nil {
+		return nil
+	}
+	var out []string
+	status := clip(h.Get("X-SPM-Agent-Status"))
+	latest := clip(h.Get("X-SPM-Latest-Version"))
+	switch status {
+	case "":
+	case "outdated":
+		msg := "server says this agent is outdated; upgrade the spm-agent package"
+		if latest != "" {
+			msg += "; latest is " + latest
+		}
+		out = append(out, msg)
+	case "unsupported":
+		msg := "server says this agent is unsupported; upgrade the spm-agent package"
+		if latest != "" {
+			msg += "; latest is " + latest
+		}
+		out = append(out, msg)
+	default:
+		out = append(out, "server sent unrecognized X-SPM-Agent-Status: "+status)
+	}
+	if d := clip(h.Get("Deprecation")); d != "" {
+		out = append(out, "server sent Deprecation: "+d)
+	}
+	if s := clip(h.Get("Sunset")); s != "" {
+		out = append(out, "server sent Sunset: "+s)
+	}
+	for i, w := range out {
+		out[i] = redactString(w, token)
+	}
+	return out
+}
+
+func clip(s string) string {
+	s = strings.Join(strings.Fields(s), " ")
+	if len(s) > 200 {
+		return s[:200] + "..."
+	}
+	return s
+}
+
+func redactString(s, token string) string {
+	if token == "" {
+		return s
+	}
+	return strings.ReplaceAll(s, token, "[redacted]")
 }
 
 func retryStatus(code int) bool {
@@ -154,9 +238,5 @@ func redact(err error, token string) error {
 	if err == nil {
 		return nil
 	}
-	msg := err.Error()
-	if token != "" {
-		msg = strings.ReplaceAll(msg, token, "[redacted]")
-	}
-	return errors.New(msg)
+	return errors.New(redactString(err.Error(), token))
 }

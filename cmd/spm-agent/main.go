@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"runtime"
 	"time"
 
 	"github.com/nexus-uw/simple-package-monitor/internal/buildinfo"
@@ -119,7 +120,12 @@ func runPush(args []string, stdout, stderr io.Writer, euid int) int {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
-	if err := push.Post(ctx, nil, cfg.ServerURL, cfg.Token, buf.Bytes()); err != nil {
+	ua := push.UserAgent(buildinfo.Version, rep.Host.OS.ID, rep.Host.OS.VersionID, runtime.GOARCH)
+	res, err := push.Post(ctx, nil, cfg.ServerURL, cfg.Token, ua, buf.Bytes())
+	for _, warning := range res.Warnings {
+		fmt.Fprintf(stderr, "spm-agent: warning: %s\n", warning)
+	}
+	if err != nil {
 		fmt.Fprintf(stderr, "spm-agent: %s\n", err.Error())
 		return 1
 	}

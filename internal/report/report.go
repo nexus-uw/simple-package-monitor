@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"io"
 	"time"
+
+	"github.com/nexus-uw/simple-package-monitor/internal/semver"
 )
 
 // SchemaVersion is the only report schema this milestone emits.
@@ -107,8 +109,8 @@ func Validate(r Report) error {
 	if r.SchemaVersion != SchemaVersion {
 		return fmt.Errorf("schema_version is %d, want %d", r.SchemaVersion, SchemaVersion)
 	}
-	if r.AgentVersion == "" {
-		return fmt.Errorf("agent_version is empty")
+	if !semver.Valid(r.AgentVersion) {
+		return fmt.Errorf("agent_version %q is not valid semver", r.AgentVersion)
 	}
 	if r.ReportedAt.IsZero() {
 		return fmt.Errorf("reported_at is empty")
