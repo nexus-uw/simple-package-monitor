@@ -1,0 +1,16 @@
+# captured from ubuntu:22.04
+# command: apt-get -s -o Debug::NoLocking=true -o APT::Get::Show-User-Simulation-Note=false upgrade
+# apt: apt 2.4.15 (amd64)
+# Release Label, Version, and Suite match this distro's real -updates and -security archives.
+# The packages are local fixtures so the Inst lines stay stable; apt printed them.
+Reading package lists...
+Building dependency tree...
+Reading state information...
+Calculating upgrade...
+The following packages will be upgraded:
+  spm-fixture-other spm-fixture-sec
+2 upgraded, 0 newly installed, 0 to remove and 0 not upgraded.
+Inst spm-fixture-other [1.0] (1.1 Ubuntu:22.04/jammy-updates [all])
+Inst spm-fixture-sec [1.0] (1.1 Ubuntu:22.04/jammy-security [all])
+Conf spm-fixture-other (1.1 Ubuntu:22.04/jammy-updates [all])
+Conf spm-fixture-sec (1.1 Ubuntu:22.04/jammy-security [all])
