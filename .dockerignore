@@ -1,0 +1,9 @@
+.git
+.github
+bin
+scripts
+coverage
+**/*_test.go
+**/testdata
+*.md
+docker-compose.yml
