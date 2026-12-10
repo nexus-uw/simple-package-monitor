@@ -52,8 +52,14 @@ spm-agent (${version}) unstable; urgency=medium
 
  -- Simon Ramsay <nexus-uw@users.noreply.github.com>  Thu, 10 Dec 2026 00:00:00 +0000
 EOF
-gzip -n -9 -c "$changelog" >"$pkg/usr/share/doc/spm-agent/changelog.gz"
-chmod 0644 "$pkg/usr/share/doc/spm-agent/changelog.gz"
+# A hyphen makes Debian treat the version as non-native (upstream-revision),
+# which is what 0.0.0-dev+<sha> looks like. Native versions use changelog.gz.
+changelog_name=changelog.gz
+case "$version" in
+  *-*) changelog_name=changelog.Debian.gz ;;
+esac
+gzip -n -9 -c "$changelog" >"$pkg/usr/share/doc/spm-agent/$changelog_name"
+chmod 0644 "$pkg/usr/share/doc/spm-agent/$changelog_name"
 install -m 0755 "$root/packaging/debian/postinst" "$pkg/DEBIAN/postinst"
 install -m 0755 "$root/packaging/debian/prerm" "$pkg/DEBIAN/prerm"
 install -m 0755 "$root/packaging/debian/postrm" "$pkg/DEBIAN/postrm"
