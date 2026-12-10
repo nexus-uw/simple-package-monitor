@@ -1,0 +1,19 @@
+#!/bin/sh
+set -eu
+
+if ! getent group spm >/dev/null 2>&1; then
+	addgroup --system spm
+fi
+if ! getent passwd spm >/dev/null 2>&1; then
+	adduser --system --ingroup spm --no-create-home --home /nonexistent \
+		--shell /usr/sbin/nologin --disabled-login \
+		--gecos "simple package monitor" spm
+fi
+
+chown root:spm /etc/spm/agent.conf
+chmod 0640 /etc/spm/agent.conf
+
+if [ "${1:-}" = "configure" ]; then
+	echo "spm-agent: installed as the unprivileged spm user." >&2
+	echo "spm-agent: the timer is not enabled until this host is enrolled." >&2
+fi

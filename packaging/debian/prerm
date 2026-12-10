@@ -1,0 +1,9 @@
+#!/bin/sh
+set -eu
+
+# The timer is not enabled until enroll. Stop it anyway so remove is clean
+# if an administrator enabled it by hand.
+if [ -d /run/systemd/system ] && command -v systemctl >/dev/null 2>&1; then
+	systemctl disable --now spm-agent.timer >/dev/null 2>&1 || true
+	systemctl stop spm-agent.service >/dev/null 2>&1 || true
+fi

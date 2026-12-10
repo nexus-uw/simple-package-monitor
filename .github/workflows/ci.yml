@@ -73,3 +73,47 @@ jobs:
 
       - name: Dump in Debian and Ubuntu
         run: bash scripts/container-dump.sh bin/spm-agent
+
+  package:
+    name: deb
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: "1.27.5"
+          cache: false
+
+      - name: Build packages
+        run: make deb
+
+      - name: Upload packages
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: spm-agent-debs
+          path: dist/*.deb
+          if-no-files-found: error
+
+      - name: lintian
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y lintian
+          lintian --fail-on error --tag-display-limit 0 dist/*_amd64.deb
+
+      - name: Install in Debian 12 and Ubuntu 24.04
+        run: |
+          deb=$(echo dist/spm-agent_*_amd64.deb)
+          bash scripts/package-smoke.sh "$deb" debian:12
+          bash scripts/package-smoke.sh "$deb" ubuntu:24.04
+
+      - name: Sandbox dump
+        run: |
+          deb=$(echo dist/spm-agent_*_amd64.deb)
+          bash scripts/sandbox-dump.sh "$deb"

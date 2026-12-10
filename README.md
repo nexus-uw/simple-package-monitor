@@ -2,7 +2,7 @@
 
 `spm` reports pending Debian and Ubuntu package updates. A host agent collects read-only status and, in later milestones, pushes it to a small self-hosted server. The agent does not install, upgrade, or remove packages, and there is no server-to-agent command channel.
 
-**Status: pre-alpha.** This tree is milestone M1, the agent collector, plus a server image that serves `GET /healthz`. Packaging, enrollment, ingest, and the HTML UI are not built yet.
+**Status: pre-alpha.** Milestone M2 packages the agent and posts reports over HTTPS. The server image serves `GET /healthz`. Enrollment, ingest, and the HTML UI are not built yet.
 
 ## Build
 
@@ -15,6 +15,8 @@ make test
 
 `make build` writes `bin/spm-agent` and `bin/spm-server`. `spm-server` listens for `GET /healthz` (plain HTTP, default `:8080`, override with `SPM_LISTEN_ADDR`). Ingest and the HTML UI are later milestones.
 
+`make deb` writes `dist/spm-agent_0.1.0_amd64.deb` and `dist/spm-agent_0.1.0_arm64.deb` with `dpkg-deb`. The package adds the `spm` system user, `/etc/spm/agent.conf` (0640 `root:spm`), and a systemd timer that is not enabled until enroll.
+
 ```
 make build GOARCH=amd64
 make build GOARCH=arm64
@@ -24,7 +26,9 @@ make build GOARCH=arm64
 
 `spm-agent --dump` prints one schema v1 JSON report to stdout. It refuses to run as root.
 
-The report includes pending upgrades from `apt-get -s upgrade` (a simulation: package state is unchanged and package lists are not refreshed), whether each upgrade comes from a suite ending in `-security`, reboot-required state, OS release, the running and newest installed kernel, and the newest mtime under `/var/lib/apt/lists`. `apt-daily.timer` is what refreshes those lists.
+`spm-agent run` reads `/etc/spm/agent.conf` and POSTs that report to `https://<server>/api/v1/report` with the host bearer token. It refuses `http://` URLs, verifies TLS with the system trust store, and does not log the token. The timer calls `run` every 6 hours once enroll enables it.
+
+The report includes pending changes from `apt-get -s upgrade` and packages that only `apt-get -s dist-upgrade` would change (`held_back`, for example a new kernel image). Both are simulations: package state is unchanged and package lists are not refreshed. It also includes whether each change comes from a suite ending in `-security`, reboot-required state, OS release, the running and newest installed kernel, and the newest mtime under `/var/lib/apt/lists`. `apt-daily.timer` is what refreshes those lists.
 
 ## Test
 

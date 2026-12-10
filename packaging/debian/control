@@ -1,0 +1,14 @@
+Package: spm-agent
+Version: @VERSION@
+Section: admin
+Priority: optional
+Architecture: @ARCH@
+Maintainer: Simon Ramsay <nexus-uw@users.noreply.github.com>
+Installed-Size: @SIZE@
+Depends: adduser, apt, systemd
+Homepage: https://github.com/nexus-uw/simple-package-monitor
+Description: read-only Debian/Ubuntu package status agent
+ Reports pending package updates to a self-hosted spm server.
+ The agent runs as the unprivileged spm user. It only simulates
+ upgrades and never installs, removes, or refreshes package lists.
+ The systemd timer is installed but not enabled until the host is enrolled.

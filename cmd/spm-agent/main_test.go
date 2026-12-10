@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -75,5 +76,33 @@ func TestDumpRefusesRoot(t *testing.T) {
 	errBuf.Reset()
 	if code := run([]string{"--version"}, &out, &errBuf, 0); code != 0 {
 		t.Fatalf("version as root exit %d", code)
+	}
+}
+
+func TestRunRefusesRootAndHTTP(t *testing.T) {
+	var out, errBuf bytes.Buffer
+	if code := run([]string{"run"}, &out, &errBuf, 0); code != 1 {
+		t.Fatalf("root run exit %d", code)
+	}
+	if !strings.Contains(errBuf.String(), "refusing to run as root") {
+		t.Fatalf("stderr %s", errBuf.String())
+	}
+
+	dir := t.TempDir()
+	path := filepath.Join(dir, "agent.conf")
+	const token = "super-secret-token"
+	if err := os.WriteFile(path, []byte("server_url = http://updates.example.com\ntoken = "+token+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	out.Reset()
+	errBuf.Reset()
+	if code := run([]string{"run", "--config", path}, &out, &errBuf, 1000); code != 1 {
+		t.Fatalf("exit %d stderr %s", code, errBuf.String())
+	}
+	if strings.Contains(out.String(), token) || strings.Contains(errBuf.String(), token) {
+		t.Fatalf("token leaked stdout=%q stderr=%q", out.String(), errBuf.String())
+	}
+	if !strings.Contains(errBuf.String(), "http") {
+		t.Fatalf("stderr %s", errBuf.String())
 	}
 }

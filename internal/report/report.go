@@ -63,12 +63,15 @@ type Apt struct {
 }
 
 // Package is one package a simulated upgrade would unpack.
+// HeldBack is true when apt-get upgrade keeps the package back and only
+// apt-get dist-upgrade would change it (a new kernel image, for example).
 type Package struct {
 	Name      string `json:"name"`
 	Arch      string `json:"arch"`
 	Installed string `json:"installed"`
 	Candidate string `json:"candidate"`
 	Security  bool   `json:"security"`
+	HeldBack  bool   `json:"held_back"`
 	Origin    string `json:"origin"`
 }
 
