@@ -3,9 +3,9 @@
 FROM --platform=$BUILDPLATFORM golang:1.27.5@sha256:6db9523eb7ed8157357b9730693b4f860d7b087b22b3beda68c31f222a90f3c4 AS build
 
 WORKDIR /src
-COPY go.mod ./
-COPY cmd/spm-server/main.go ./cmd/spm-server/main.go
-COPY internal/buildinfo/version.go ./internal/buildinfo/version.go
+COPY go.mod go.sum ./
+RUN go mod download
+COPY . .
 
 ARG TARGETOS
 ARG TARGETARCH
@@ -35,7 +35,8 @@ COPY --from=build --chown=65532:65532 /out/data /data
 USER 65532:65532
 WORKDIR /data
 VOLUME ["/data"]
-ENV SPM_LISTEN_ADDR=:8080
+ENV SPM_LISTEN_ADDR=:8080 \
+    SPM_DATA_DIR=/data
 EXPOSE 8080
 
 HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \

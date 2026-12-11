@@ -19,3 +19,5 @@ The old prefix stays up for a deprecation window. During it the server can send:
 - `X-SPM-Latest-Version`, when a newer package exists
 
 `outdated` and `unsupported` are warnings. The agent still treats HTTP 202 as success. When that API version is removed, the server returns `410 Gone`. The agent logs that this API version was removed and that the package should be upgraded, and exits non-zero.
+
+The server compares the `User-Agent` version, or `agent_version` in the report when the header does not parse. `SPM_LATEST_AGENT_VERSION` defaults to the server binary's own version. `SPM_MIN_AGENT_VERSION` defaults to unset, so every semver is supported. A version older than the minimum gets `X-SPM-Agent-Status: unsupported`. A version older than latest, and not below the minimum, gets `outdated`. `X-SPM-Latest-Version` is set with either status. The report is still stored and the response is 202. This server still serves `/api/v1/`, so it does not return 410.

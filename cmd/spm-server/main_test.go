@@ -12,10 +12,17 @@ import (
 
 	"github.com/nexus-uw/simple-package-monitor/internal/buildinfo"
 	"github.com/nexus-uw/simple-package-monitor/internal/semver"
+	"github.com/nexus-uw/simple-package-monitor/internal/server"
+	"github.com/nexus-uw/simple-package-monitor/internal/store"
 )
 
 func TestHealthz(t *testing.T) {
-	srv := http.Server{Handler: newMux(), ReadHeaderTimeout: time.Second}
+	st, err := store.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { st.Close() })
+	srv := http.Server{Handler: server.New(st, server.Policy{}, io.Discard), ReadHeaderTimeout: time.Second}
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -58,7 +65,7 @@ func TestHealthz(t *testing.T) {
 		t.Fatal(err)
 	}
 	resp.Body.Close()
-	if resp.StatusCode != http.StatusNotFound {
+	if resp.StatusCode != http.StatusMethodNotAllowed {
 		t.Fatalf("POST /healthz status %d", resp.StatusCode)
 	}
 }
@@ -68,7 +75,12 @@ func TestHealthcheckCommand(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	srv := &http.Server{Handler: newMux(), ReadHeaderTimeout: time.Second}
+	st, err := store.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { st.Close() })
+	srv := &http.Server{Handler: server.New(st, server.Policy{}, io.Discard), ReadHeaderTimeout: time.Second}
 	go srv.Serve(ln)
 	t.Cleanup(func() { srv.Close() })
 
@@ -98,7 +110,7 @@ func TestUsageAndListenAddr(t *testing.T) {
 	if code := run([]string{"--help"}, func(string) string { return "" }, io.Discard, &errBuf, context.Background()); code != 0 {
 		t.Fatalf("help exit %d", code)
 	}
-	if !strings.Contains(errBuf.String(), "SPM_LISTEN_ADDR") || !strings.Contains(errBuf.String(), "--version") {
+	if !strings.Contains(errBuf.String(), "SPM_LISTEN_ADDR") || !strings.Contains(errBuf.String(), "--version") || !strings.Contains(errBuf.String(), "SPM_DATA_DIR") || !strings.Contains(errBuf.String(), "host add") {
 		t.Fatalf("help: %s", errBuf.String())
 	}
 	errBuf.Reset()
@@ -140,8 +152,13 @@ func TestServeShutsDownWhenContextEnds(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan int, 1)
+	st, err := store.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { st.Close() })
 	go func() {
-		done <- serveListener(ctx, ln, io.Discard)
+		done <- serveListener(ctx, ln, io.Discard, server.New(st, server.Policy{}, io.Discard))
 	}()
 
 	url := "http://" + ln.Addr().String() + "/healthz"
@@ -184,5 +201,53 @@ func TestVersion(t *testing.T) {
 	}
 	if !semver.Valid(got) {
 		t.Fatalf("version %q is not semver", got)
+	}
+}
+
+func TestHostAddPrintsTokenOnce(t *testing.T) {
+	dir := t.TempDir()
+	getenv := func(k string) string {
+		if k == "SPM_DATA_DIR" {
+			return dir
+		}
+		return ""
+	}
+	var out, errBuf bytes.Buffer
+	if code := run([]string{"host", "add", "web1"}, getenv, &out, &errBuf, context.Background()); code != 0 {
+		t.Fatalf("exit %d stderr %s", code, errBuf.String())
+	}
+	token := strings.TrimSpace(out.String())
+	if token == "" || strings.Contains(token, "\n") {
+		t.Fatalf("stdout %q", out.String())
+	}
+	if tokenOnStream(errBuf.String(), token) {
+		t.Fatal("token leaked to stderr")
+	}
+	st, err := store.Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	host, err := st.Authenticate(context.Background(), token)
+	if err != nil || host.Name != "web1" {
+		t.Fatalf("auth %+v %v", host, err)
+	}
+	out.Reset()
+	errBuf.Reset()
+	if code := run([]string{"host", "add", "web1"}, getenv, &out, &errBuf, context.Background()); code == 0 {
+		t.Fatal("expected duplicate host to fail")
+	}
+	if out.Len() != 0 {
+		t.Fatalf("stdout on failure %q", out.String())
+	}
+
+	out.Reset()
+	errBuf.Reset()
+	if code := run([]string{"enroll-code"}, getenv, &out, &errBuf, context.Background()); code != 0 {
+		t.Fatalf("enroll exit %d %s", code, errBuf.String())
+	}
+	code := strings.TrimSpace(out.String())
+	if code == "" || tokenOnStream(errBuf.String(), code) {
+		t.Fatalf("enroll stdout %q stderr %q", out.String(), errBuf.String())
 	}
 }

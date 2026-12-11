@@ -2,7 +2,7 @@
 
 `spm` reports pending Debian and Ubuntu package updates. A host agent collects read-only status and, in later milestones, pushes it to a small self-hosted server. The agent does not install, upgrade, or remove packages, and there is no server-to-agent command channel.
 
-**Status: pre-alpha.** Milestone M2 packages the agent and posts reports over HTTPS. The server image serves `GET /healthz`. Enrollment, ingest, and the HTML UI are not built yet.
+**Status: pre-alpha.** Milestone M3 stores reports in SQLite and enrolls hosts. The HTML UI is not built yet.
 
 ## Build
 
@@ -13,7 +13,7 @@ make build
 make test
 ```
 
-`make build` writes `bin/spm-agent` and `bin/spm-server`. `spm-server` listens for `GET /healthz` (plain HTTP, default `:8080`, override with `SPM_LISTEN_ADDR`). Ingest and the HTML UI are later milestones.
+`make build` writes `bin/spm-agent` and `bin/spm-server`. `spm-server` listens for plain HTTP (default `:8080`, override with `SPM_LISTEN_ADDR`) and stores data under `SPM_DATA_DIR` (default `/data`). The database driver is `modernc.org/sqlite`, which builds without cgo. The HTML UI is a later milestone. See [docs/server.md](docs/server.md).
 
 `make deb` writes `dist/spm-agent_<version>_amd64.deb` and the arm64 package with `dpkg-deb`. `<version>` is the git tag `vX.Y.Z` without the `v`, or `0.0.0-dev+<commit>` when that commit is not tagged. The package adds the `spm` system user, `/etc/spm/agent.conf` (0640 `root:spm`), and a systemd timer that is not enabled until enroll. Versioning rules are in [docs/versioning.md](docs/versioning.md).
 
@@ -45,7 +45,11 @@ docker build --build-arg VERSION="$(sh scripts/version.sh)" -t spm-server .
 docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges:true -p 127.0.0.1:8080:8080 -v spm-data:/data spm-server
 ```
 
-`GET /healthz` returns `200` and `ok`. The image `HEALTHCHECK` runs `spm-server healthcheck` (no curl in the image). SQLite will use `/data` (uid 65532); for a bind mount, `chown 65532:65532` that directory.
+`GET /healthz` returns `200` and `ok` when SQLite answers, and `503` when it does not. The image `HEALTHCHECK` runs `spm-server healthcheck` (no curl in the image). The database file is `/data/spm.db` (uid 65532); for a bind mount, `chown 65532:65532` that directory.
+
+```
+docker run --rm -e SPM_DATA_DIR=/data -v spm-data:/data spm-server host add web1
+```
 
 ```
 docker compose up --build -d
