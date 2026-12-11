@@ -1,6 +1,6 @@
 // Command spm-server is the plain-HTTP server. TLS is terminated by a
-// reverse proxy (Caddy or nginx). This milestone only serves GET /healthz;
-// there is no database, ingest, or UI yet.
+// reverse proxy (Caddy or nginx). It stores reports in SQLite and enrolls
+// hosts. There is no HTML UI.
 package main
 
 import (
@@ -17,6 +17,8 @@ import (
 	"time"
 
 	"github.com/nexus-uw/simple-package-monitor/internal/buildinfo"
+	"github.com/nexus-uw/simple-package-monitor/internal/server"
+	"github.com/nexus-uw/simple-package-monitor/internal/store"
 )
 
 func main() {
@@ -28,7 +30,7 @@ func main() {
 
 func run(args []string, getenv func(string) string, stdout, stderr io.Writer, ctx context.Context) int {
 	if len(args) == 0 {
-		return serve(ctx, listenAddr(getenv), stderr)
+		return serve(ctx, getenv, listenAddr(getenv), stderr)
 	}
 	switch args[0] {
 	case "--version", "-version":
@@ -47,6 +49,10 @@ func run(args []string, getenv func(string) string, stdout, stderr io.Writer, ct
 	case "help", "-h", "--help":
 		usage(stderr)
 		return 0
+	case "host":
+		return hostCmd(args[1:], getenv, stdout, stderr, ctx)
+	case "enroll-code":
+		return enrollCode(args[1:], getenv, stdout, stderr, ctx)
 	default:
 		fmt.Fprintf(stderr, "spm-server: unknown command %q\n", args[0])
 		usage(stderr)
@@ -55,11 +61,19 @@ func run(args []string, getenv func(string) string, stdout, stderr io.Writer, ct
 }
 
 func usage(w io.Writer) {
-	fmt.Fprintf(w, "Usage: spm-server [--version|healthcheck]\n\n")
+	fmt.Fprintf(w, "Usage: spm-server [--version|healthcheck]\n")
+	fmt.Fprintf(w, "       spm-server host add <name>\n")
+	fmt.Fprintf(w, "       spm-server host list\n")
+	fmt.Fprintf(w, "       spm-server enroll-code\n\n")
 	fmt.Fprintf(w, "Serves plain HTTP. A reverse proxy terminates TLS.\n")
-	fmt.Fprintf(w, "SPM_LISTEN_ADDR is the listen address (default :8080).\n\n")
-	fmt.Fprintf(w, "  spm-server --version    print the version and exit\n")
-	fmt.Fprintf(w, "  spm-server healthcheck  GET local /healthz and exit 0 on 200 ok\n")
+	fmt.Fprintf(w, "SPM_LISTEN_ADDR is the listen address (default :8080).\n")
+	fmt.Fprintf(w, "SPM_DATA_DIR is the SQLite directory (default /data).\n")
+	fmt.Fprintf(w, "SPM_LATEST_AGENT_VERSION defaults to this binary's version.\n")
+	fmt.Fprintf(w, "SPM_MIN_AGENT_VERSION is unset, so every semver is supported.\n\n")
+	fmt.Fprintf(w, "  spm-server --version       print the version and exit\n")
+	fmt.Fprintf(w, "  spm-server healthcheck     GET local /healthz and exit 0 on 200 ok\n")
+	fmt.Fprintf(w, "  spm-server host add <name> print a one-time host token\n")
+	fmt.Fprintf(w, "  spm-server enroll-code     print a one-time enroll code\n")
 }
 
 func listenAddr(getenv func(string) string) string {
@@ -69,39 +83,39 @@ func listenAddr(getenv func(string) string) string {
 	return ":8080"
 }
 
-func newMux() http.Handler {
-	mux := http.NewServeMux()
-	mux.HandleFunc("/healthz", handleHealthz)
-	mux.HandleFunc("/", http.NotFound)
-	return mux
-}
-
-func handleHealthz(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet {
-		http.NotFound(w, r)
-		return
+func dataDir(getenv func(string) string) string {
+	if v := strings.TrimSpace(getenv("SPM_DATA_DIR")); v != "" {
+		return v
 	}
-	// TODO: ping the database (SELECT 1 with a short timeout) once SQLite is wired in.
-	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-	w.WriteHeader(http.StatusOK)
-	_, _ = io.WriteString(w, "ok\n")
+	return "/data"
 }
 
-func serve(ctx context.Context, addr string, stderr io.Writer) int {
+func serve(ctx context.Context, getenv func(string) string, addr string, stderr io.Writer) int {
+	st, err := store.Open(dataDir(getenv))
+	if err != nil {
+		fmt.Fprintf(stderr, "spm-server: %s\n", err)
+		return 1
+	}
+	defer st.Close()
+	pol, err := server.PolicyFromEnv(getenv, buildinfo.Version)
+	if err != nil {
+		fmt.Fprintf(stderr, "spm-server: %s\n", err)
+		return 1
+	}
 	ln, err := net.Listen("tcp", addr)
 	if err != nil {
 		fmt.Fprintf(stderr, "spm-server: %s\n", err)
 		return 1
 	}
-	return serveListener(ctx, ln, stderr)
+	return serveListener(ctx, ln, stderr, server.New(st, pol, stderr))
 }
 
-func serveListener(ctx context.Context, ln net.Listener, stderr io.Writer) int {
+func serveListener(ctx context.Context, ln net.Listener, stderr io.Writer, h http.Handler) int {
 	srv := &http.Server{
-		Handler:           newMux(),
+		Handler:           h,
 		ReadHeaderTimeout: 5 * time.Second,
-		ReadTimeout:       10 * time.Second,
-		WriteTimeout:      15 * time.Second,
+		ReadTimeout:       20 * time.Second,
+		WriteTimeout:      20 * time.Second,
 		IdleTimeout:       60 * time.Second,
 		MaxHeaderBytes:    1 << 20,
 	}

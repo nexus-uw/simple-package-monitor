@@ -1,0 +1,43 @@
+# Server
+
+`spm-server` speaks plain HTTP. Put Caddy or nginx in front of it for TLS. The database is SQLite, file `spm.db` in `SPM_DATA_DIR` (default `/data`), opened with `modernc.org/sqlite` so the binary stays cgo-free. The module pulls in its own dependencies (`modernc.org/libc` and others); this repo does not import any other third-party module.
+
+## Enrollment
+
+```
+spm-server host add web1
+```
+
+Prints a bearer token once. Only the SHA-256 hash is stored. Put the token in the agent's `token=` line. `spm-server host list` prints names, last seen, agent version, and the OS and arch from the User-Agent. It does not print tokens.
+
+`spm-server enroll-code` prints a code that works once and expires after 15 minutes. A host exchanges it with no UI:
+
+```
+POST /api/v1/enroll
+{"name":"web1","code":"<code>"}
+```
+
+The response is `201` and `{"name","token"}`. The HTML enroll page is deferred.
+
+## POST /api/v1/report
+
+Bearer auth. The body is schema v1 JSON, at most 1 MiB. Success is `202` with an empty body, which is what `spm-agent run` accepts. Missing or invalid required fields (including `schema_version` other than 1, an empty hostname, or a bad count) is `422`. Malformed JSON is `400`. An oversized body is `413`. A bad token is `401`.
+
+The server keeps every report body and replaces that host's current package rows. It records `agent_version` from the report, OS id, version, and arch from `User-Agent: spm-agent/<version> (<os id> <version id>; <arch>)`, and `last_seen`.
+
+Version headers follow [versioning.md](versioning.md). `410` is not returned while `/api/v1/` is the current API.
+
+## Environment
+
+| Variable | Default |
+| --- | --- |
+| `SPM_LISTEN_ADDR` | `:8080` |
+| `SPM_DATA_DIR` | `/data` |
+| `SPM_LATEST_AGENT_VERSION` | this binary's version |
+| `SPM_MIN_AGENT_VERSION` | unset (every semver is supported) |
+
+`GET /healthz` runs `SELECT 1` with a one-second timeout. `200` and `ok` means the database answered.
+
+## Deferred
+
+Host removal, token rotation, the agent `enroll` subcommand, ingest of anything but schema v1, and the HTML UI.

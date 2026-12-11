@@ -1,15 +1,55 @@
-// Package semver checks version strings against the SemVer 2.0.0 grammar.
-// It does not compare versions.
+// Package semver checks version strings against the SemVer 2.0.0 grammar
+// and compares them with Compare. Build metadata does not affect precedence.
 package semver
 
-import "strings"
+import (
+	"errors"
+	"fmt"
+	"strconv"
+	"strings"
+)
 
 // Valid reports whether s is a SemVer 2.0.0 version: MAJOR.MINOR.PATCH,
 // an optional pre-release, and an optional build.
 // Numeric identifiers must not have leading zeros. The leading "v" is rejected.
 func Valid(s string) bool {
+	_, err := parse(s)
+	return err == nil
+}
+
+// Compare returns -1, 0, or 1 when a is less than, equal to, or greater than b
+// under SemVer 2.0.0 precedence. Build metadata is ignored. Both strings must
+// be valid semver.
+func Compare(a, b string) (int, error) {
+	pa, err := parse(a)
+	if err != nil {
+		return 0, fmt.Errorf("version %q: %w", a, err)
+	}
+	pb, err := parse(b)
+	if err != nil {
+		return 0, fmt.Errorf("version %q: %w", b, err)
+	}
+	if c := cmpInt(pa.major, pb.major); c != 0 {
+		return c, nil
+	}
+	if c := cmpInt(pa.minor, pb.minor); c != 0 {
+		return c, nil
+	}
+	if c := cmpInt(pa.patch, pb.patch); c != 0 {
+		return c, nil
+	}
+	return cmpPre(pa.pre, pb.pre), nil
+}
+
+type version struct {
+	major, minor, patch int
+	pre                 []string
+}
+
+func parse(s string) (version, error) {
+	var zero version
 	if s == "" || strings.Contains(s, " ") {
-		return false
+		return zero, errors.New("not semver")
 	}
 	core := s
 	build := ""
@@ -17,7 +57,7 @@ func Valid(s string) bool {
 		build = s[i+1:]
 		core = s[:i]
 		if build == "" {
-			return false
+			return zero, errors.New("not semver")
 		}
 	}
 	pre := ""
@@ -25,33 +65,94 @@ func Valid(s string) bool {
 		pre = core[i+1:]
 		core = core[:i]
 		if pre == "" {
-			return false
+			return zero, errors.New("not semver")
 		}
 	}
 	parts := strings.Split(core, ".")
 	if len(parts) != 3 {
-		return false
+		return zero, errors.New("not semver")
 	}
-	for _, p := range parts {
+	nums := [3]int{}
+	for i, p := range parts {
 		if !numericID(p) {
-			return false
+			return zero, errors.New("not semver")
 		}
+		n, err := strconv.Atoi(p)
+		if err != nil {
+			return zero, errors.New("not semver")
+		}
+		nums[i] = n
 	}
+	var preIDs []string
 	if pre != "" {
-		for _, id := range strings.Split(pre, ".") {
+		preIDs = strings.Split(pre, ".")
+		for _, id := range preIDs {
 			if !numericID(id) && !alnumID(id) {
-				return false
+				return zero, errors.New("not semver")
 			}
 		}
 	}
 	if build != "" {
 		for _, id := range strings.Split(build, ".") {
 			if !buildID(id) {
-				return false
+				return zero, errors.New("not semver")
 			}
 		}
 	}
-	return true
+	return version{major: nums[0], minor: nums[1], patch: nums[2], pre: preIDs}, nil
+}
+
+func cmpPre(a, b []string) int {
+	if len(a) == 0 && len(b) == 0 {
+		return 0
+	}
+	// A release version has higher precedence than a pre-release of the same core.
+	if len(a) == 0 {
+		return 1
+	}
+	if len(b) == 0 {
+		return -1
+	}
+	n := len(a)
+	if len(b) < n {
+		n = len(b)
+	}
+	for i := 0; i < n; i++ {
+		if c := cmpIdent(a[i], b[i]); c != 0 {
+			return c
+		}
+	}
+	return cmpInt(len(a), len(b))
+}
+
+func cmpIdent(a, b string) int {
+	aNum := numericID(a)
+	bNum := numericID(b)
+	switch {
+	case aNum && bNum:
+		// numericID rejects leading zeros, so the longer digit string is larger.
+		if c := cmpInt(len(a), len(b)); c != 0 {
+			return c
+		}
+		return strings.Compare(a, b)
+	case aNum:
+		return -1
+	case bNum:
+		return 1
+	default:
+		return strings.Compare(a, b)
+	}
+}
+
+func cmpInt(a, b int) int {
+	switch {
+	case a < b:
+		return -1
+	case a > b:
+		return 1
+	default:
+		return 0
+	}
 }
 
 func numericID(s string) bool {
