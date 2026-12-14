@@ -10,6 +10,9 @@ if ! getent passwd spm >/dev/null 2>&1; then
 		--gecos "simple package monitor" spm
 fi
 
+mkdir -p /etc/spm
+chown root:spm /etc/spm
+chmod 0750 /etc/spm
 chown root:spm /etc/spm/agent.conf
 chmod 0640 /etc/spm/agent.conf
 

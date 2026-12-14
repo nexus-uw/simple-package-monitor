@@ -45,7 +45,7 @@ sudo apt-get install ./spm-agent.deb
 sudo spm-agent enroll --server https://spm.example --code CODE
 ```
 
-`enroll` refuses an `http://` URL, checks the server certificate with the system trust store, and writes `/etc/spm/agent.conf` as mode 0600, owned by root. It does not print the host token. It then enables and starts `spm-agent.timer`, which runs `spm-agent run` as the unprivileged user `spm`. `--no-systemd` skips the timer, for a test or a container.
+`enroll` refuses an `http://` URL, checks the server certificate with the system trust store, and writes `/etc/spm/agent.conf` as `root:spm` mode 0640 so the `spm` user can read it but not change it. It fails if the `spm` group is missing. It does not print the host token. It then enables and starts `spm-agent.timer`, which runs `spm-agent run` as the unprivileged user `spm`. `--no-systemd` skips the timer, for a test or a container. The package creates the `spm` user and group and `/etc/spm` as `root:spm` mode 0750.
 
 The report includes pending changes from `apt-get -s upgrade` and packages that only `apt-get -s dist-upgrade` would change (`held_back`, for example a new kernel image). Both are simulations: package state is unchanged and package lists are not refreshed. It also includes whether each change comes from a suite ending in `-security`, reboot-required state, OS release, the running and newest installed kernel, and the newest mtime under `/var/lib/apt/lists`. `apt-daily.timer` is what refreshes those lists.
 

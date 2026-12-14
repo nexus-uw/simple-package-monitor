@@ -55,6 +55,12 @@ if [ "$mode" != 640 ] || [ "$owner" != root:spm ]; then
   echo "config is $mode $owner" >&2
   exit 1
 fi
+dmode=$(stat -c %a /etc/spm)
+downer=$(stat -c %U:%G /etc/spm)
+if [ "$dmode" != 750 ] || [ "$downer" != root:spm ]; then
+  echo "config dir is $dmode $downer" >&2
+  exit 1
+fi
 if [ "$(stat -c %a /usr/bin/spm-agent)" != 755 ]; then
   echo "binary mode is not 755" >&2
   exit 1
