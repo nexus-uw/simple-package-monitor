@@ -78,13 +78,3 @@ func AcceptPassword(password string) error {
 	}
 	return nil
 }
-
-// DummyHash is verified when the user is missing or locked so those
-// requests still pay for argon2id.
-var DummyHash = func() string {
-	h, err := Hash("spm-dummy-password")
-	if err != nil {
-		panic(err)
-	}
-	return h
-}()

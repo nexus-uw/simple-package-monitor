@@ -23,7 +23,6 @@ button { margin-top: 1rem; }
 {{define "login"}}
 {{template "shell-start" .}}
 <form method="post" action="/login">
-<input type="hidden" name="csrf" value="{{.CSRF}}">
 <label>Username <input name="username" autocomplete="username" required></label>
 <label>Password <input name="password" type="password" autocomplete="current-password" required></label>
 <button type="submit">Log in</button>
@@ -35,7 +34,6 @@ button { margin-top: 1rem; }
 {{template "shell-start" .}}
 <p>Signed in as {{.User}}.</p>
 <form method="post" action="/logout">
-<input type="hidden" name="csrf" value="{{.CSRF}}">
 <button type="submit">Log out</button>
 </form>
 {{template "shell-end" .}}
@@ -44,7 +42,6 @@ button { margin-top: 1rem; }
 {{define "password"}}
 {{template "shell-start" .}}
 <form method="post">
-<input type="hidden" name="csrf" value="{{.CSRF}}">
 {{if .AskName}}<label>Username <input name="username" autocomplete="username" required></label>{{end}}
 <label>Password <input name="password" type="password" autocomplete="new-password" required></label>
 <label>Confirm <input name="confirm" type="password" autocomplete="new-password" required></label>

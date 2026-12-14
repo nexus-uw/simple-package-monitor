@@ -3,14 +3,10 @@ package ui
 
 import (
 	"context"
-	"crypto/rand"
-	"crypto/subtle"
 	"embed"
-	"encoding/base64"
 	"errors"
 	"html/template"
 	"net/http"
-	"time"
 
 	"github.com/nexus-uw/simple-package-monitor/internal/auth"
 	"github.com/nexus-uw/simple-package-monitor/internal/store"
@@ -19,10 +15,7 @@ import (
 //go:embed page.html
 var files embed.FS
 
-const (
-	sessionCookie = "spm_session"
-	csrfCookie    = "spm_csrf"
-)
+const sessionCookie = "spm_session"
 
 // UI serves login, logout, and the one-time password pages.
 type UI struct {
@@ -44,19 +37,18 @@ func New(st *store.Store, insecureCookies bool) *UI {
 func (u *UI) Mount(mux *http.ServeMux) {
 	mux.HandleFunc("GET /{$}", u.requireAuth(u.home))
 	mux.HandleFunc("GET /login", u.loginForm)
-	mux.HandleFunc("POST /login", u.csrfAnon(u.login))
-	mux.HandleFunc("POST /logout", u.requireAuth(u.csrfSession(u.logout)))
+	mux.HandleFunc("POST /login", u.login)
+	mux.HandleFunc("POST /logout", u.requireAuth(u.logout))
 	mux.HandleFunc("GET /setup/{token}", u.setupForm)
-	mux.HandleFunc("POST /setup/{token}", u.csrfAnon(u.setup))
+	mux.HandleFunc("POST /setup/{token}", u.setup)
 	mux.HandleFunc("GET /reset/{token}", u.resetForm)
-	mux.HandleFunc("POST /reset/{token}", u.csrfAnon(u.reset))
+	mux.HandleFunc("POST /reset/{token}", u.reset)
 }
 
 type page struct {
 	Title   string
 	Body    string
 	Error   string
-	CSRF    string
 	User    string
 	AskName bool
 }
@@ -66,12 +58,7 @@ func (u *UI) loginForm(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/", http.StatusSeeOther)
 		return
 	}
-	csrf, err := u.issueCSRF(w)
-	if err != nil {
-		http.Error(w, "internal error", http.StatusInternalServerError)
-		return
-	}
-	u.render(w, http.StatusOK, page{Title: "Log in", Body: "login-body", CSRF: csrf}, "login")
+	u.render(w, http.StatusOK, page{Title: "Log in"}, "login")
 }
 
 func (u *UI) login(w http.ResponseWriter, r *http.Request) {
@@ -80,28 +67,22 @@ func (u *UI) login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id, err := u.st.Login(r.Context(), r.Form.Get("username"), r.Form.Get("password"))
-	if errors.Is(err, store.ErrLocked) {
-		u.render(w, http.StatusTooManyRequests, page{Title: "Log in", Body: "login-body", Error: "Too many attempts. Try again later."}, "login")
-		return
-	}
 	if err != nil {
-		csrf, _ := u.issueCSRF(w)
-		u.render(w, http.StatusUnauthorized, page{Title: "Log in", Body: "login-body", CSRF: csrf, Error: "Invalid username or password."}, "login")
+		u.render(w, http.StatusUnauthorized, page{Title: "Log in", Error: "Invalid username or password."}, "login")
 		return
 	}
-	cookie, _, err := u.st.CreateSession(r.Context(), id)
+	cookie, err := u.st.CreateSession(r.Context(), id)
 	if err != nil {
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
 	}
 	u.setCookie(w, sessionCookie, cookie, int(store.SessionTTL.Seconds()))
-	u.setCookie(w, csrfCookie, "", -1)
 	http.Redirect(w, r, "/", http.StatusSeeOther)
 }
 
 func (u *UI) home(w http.ResponseWriter, r *http.Request) {
 	sess := sessionFrom(r.Context())
-	u.render(w, http.StatusOK, page{Title: "spm", Body: "home-body", User: sess.Name, CSRF: sess.CSRF}, "home")
+	u.render(w, http.StatusOK, page{Title: "spm", User: sess.Name}, "home")
 }
 
 func (u *UI) logout(w http.ResponseWriter, r *http.Request) {
@@ -121,12 +102,7 @@ func (u *UI) resetForm(w http.ResponseWriter, r *http.Request) {
 }
 
 func (u *UI) passwordForm(w http.ResponseWriter, r *http.Request, title string, askName bool) {
-	csrf, err := u.issueCSRF(w)
-	if err != nil {
-		http.Error(w, "internal error", http.StatusInternalServerError)
-		return
-	}
-	u.render(w, http.StatusOK, page{Title: title, Body: "password-body", CSRF: csrf, AskName: askName}, "password")
+	u.render(w, http.StatusOK, page{Title: title, AskName: askName}, "password")
 }
 
 func (u *UI) setup(w http.ResponseWriter, r *http.Request) {
@@ -173,12 +149,11 @@ func (u *UI) savePassword(w http.ResponseWriter, r *http.Request, askName bool, 
 }
 
 func (u *UI) again(w http.ResponseWriter, msg string, askName bool) {
-	csrf, _ := u.issueCSRF(w)
 	title := "Reset password"
 	if askName {
 		title = "Create admin"
 	}
-	u.render(w, http.StatusBadRequest, page{Title: title, Body: "password-body", CSRF: csrf, AskName: askName, Error: msg}, "password")
+	u.render(w, http.StatusBadRequest, page{Title: title, AskName: askName, Error: msg}, "password")
 }
 
 func (u *UI) requireAuth(next http.HandlerFunc) http.HandlerFunc {
@@ -189,36 +164,6 @@ func (u *UI) requireAuth(next http.HandlerFunc) http.HandlerFunc {
 			return
 		}
 		next(w, r.WithContext(context.WithValue(r.Context(), sessionKey{}, sess)))
-	}
-}
-
-func (u *UI) csrfAnon(next http.HandlerFunc) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		if err := r.ParseForm(); err != nil {
-			http.Error(w, "bad request", http.StatusBadRequest)
-			return
-		}
-		c, err := r.Cookie(csrfCookie)
-		if err != nil || !tokenEqual(c.Value, r.Form.Get("csrf")) {
-			http.Error(w, "forbidden", http.StatusForbidden)
-			return
-		}
-		next(w, r)
-	}
-}
-
-func (u *UI) csrfSession(next http.HandlerFunc) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		if err := r.ParseForm(); err != nil {
-			http.Error(w, "bad request", http.StatusBadRequest)
-			return
-		}
-		sess := sessionFrom(r.Context())
-		if !tokenEqual(sess.CSRF, r.Form.Get("csrf")) {
-			http.Error(w, "forbidden", http.StatusForbidden)
-			return
-		}
-		next(w, r)
 	}
 }
 
@@ -241,15 +186,6 @@ func (u *UI) session(r *http.Request) (store.Session, bool) {
 	return sess, true
 }
 
-func (u *UI) issueCSRF(w http.ResponseWriter) (string, error) {
-	token, err := newToken()
-	if err != nil {
-		return "", err
-	}
-	u.setCookie(w, csrfCookie, token, int((30 * time.Minute).Seconds()))
-	return token, nil
-}
-
 func (u *UI) setCookie(w http.ResponseWriter, name, value string, maxAge int) {
 	http.SetCookie(w, &http.Cookie{
 		Name:     name,
@@ -267,19 +203,4 @@ func (u *UI) render(w http.ResponseWriter, code int, p page, name string) {
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.WriteHeader(code)
 	_ = u.tmpl.ExecuteTemplate(w, name, p)
-}
-
-func tokenEqual(a, b string) bool {
-	if len(a) == 0 || len(a) != len(b) {
-		return false
-	}
-	return subtle.ConstantTimeCompare([]byte(a), []byte(b)) == 1
-}
-
-func newToken() (string, error) {
-	buf := make([]byte, 32)
-	if _, err := rand.Read(buf); err != nil {
-		return "", err
-	}
-	return base64.RawURLEncoding.EncodeToString(buf), nil
 }

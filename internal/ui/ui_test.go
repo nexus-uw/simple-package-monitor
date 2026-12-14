@@ -15,7 +15,7 @@ import (
 	"github.com/nexus-uw/simple-package-monitor/internal/store"
 )
 
-func TestSetupLoginLogoutAndCSRF(t *testing.T) {
+func TestSetupLoginLogout(t *testing.T) {
 	ts, client, st := testServer(t)
 	ctx := context.Background()
 	token, created, err := st.EnsureSetupToken(ctx)
@@ -35,36 +35,22 @@ func TestSetupLoginLogoutAndCSRF(t *testing.T) {
 	}
 	resp.Body.Close()
 
-	body := get(t, client, ts.URL+"/setup/"+token)
-	if body.StatusCode != http.StatusOK {
-		t.Fatalf("setup %d", body.StatusCode)
-	}
-	csrf := csrfToken(t, readAll(t, body))
-	if !cookieFlag(body, "spm_csrf") {
-		t.Fatal("setup csrf cookie missing HttpOnly or SameSite")
-	}
-
 	resp = post(t, client, ts.URL+"/setup/"+token, url.Values{
-		"csrf": {csrf}, "username": {"ada"}, "password": {"correct horse battery"}, "confirm": {"correct horse battery"},
+		"username": {"ada"}, "password": {"correct horse battery"}, "confirm": {"correct horse battery"},
 	})
 	if resp.StatusCode != http.StatusSeeOther || resp.Header.Get("Location") != "/login" {
 		t.Fatalf("setup post %d %s", resp.StatusCode, resp.Header.Get("Location"))
 	}
 	resp.Body.Close()
 
-	noCSRF := post(t, client, ts.URL+"/login", url.Values{"username": {"ada"}, "password": {"correct horse battery"}})
-	if noCSRF.StatusCode != http.StatusForbidden {
-		t.Fatalf("login without csrf %d", noCSRF.StatusCode)
-	}
-	noCSRF.Body.Close()
-
-	login := get(t, client, ts.URL+"/login")
-	csrf = csrfToken(t, readAll(t, login))
 	resp = post(t, client, ts.URL+"/login", url.Values{
-		"csrf": {csrf}, "username": {"ada"}, "password": {"correct horse battery"},
+		"username": {"ada"}, "password": {"correct horse battery"},
 	})
 	if resp.StatusCode != http.StatusSeeOther || resp.Header.Get("Location") != "/" {
 		t.Fatalf("login %d %s", resp.StatusCode, resp.Header.Get("Location"))
+	}
+	if !sessionCookie(resp) {
+		t.Fatal("session cookie missing HttpOnly or SameSite")
 	}
 	resp.Body.Close()
 
@@ -73,13 +59,8 @@ func TestSetupLoginLogoutAndCSRF(t *testing.T) {
 	if home.StatusCode != http.StatusOK || !strings.Contains(homeBody, "Signed in as ada") {
 		t.Fatalf("home %d %s", home.StatusCode, homeBody)
 	}
-	csrf = csrfToken(t, homeBody)
-	denied := post(t, client, ts.URL+"/logout", url.Values{})
-	if denied.StatusCode != http.StatusForbidden {
-		t.Fatalf("logout without csrf %d", denied.StatusCode)
-	}
-	denied.Body.Close()
-	resp = post(t, client, ts.URL+"/logout", url.Values{"csrf": {csrf}})
+
+	resp = post(t, client, ts.URL+"/logout", nil)
 	if resp.StatusCode != http.StatusSeeOther || resp.Header.Get("Location") != "/login" {
 		t.Fatalf("logout %d %s", resp.StatusCode, resp.Header.Get("Location"))
 	}
@@ -106,7 +87,7 @@ func TestSetupLoginLogoutAndCSRF(t *testing.T) {
 	}
 }
 
-func TestResetAndLockout(t *testing.T) {
+func TestResetPassword(t *testing.T) {
 	ts, client, st := testServer(t)
 	ctx := context.Background()
 	hash, err := auth.Hash("first-password-ok")
@@ -120,41 +101,26 @@ func TestResetAndLockout(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	page := get(t, client, ts.URL+"/reset/"+token)
-	csrf := csrfToken(t, readAll(t, page))
 	resp := post(t, client, ts.URL+"/reset/"+token, url.Values{
-		"csrf": {csrf}, "password": {"second-password-ok"}, "confirm": {"second-password-ok"},
+		"password": {"second-password-ok"}, "confirm": {"second-password-ok"},
 	})
-	if resp.StatusCode != http.StatusSeeOther {
-		t.Fatalf("reset %d", resp.StatusCode)
+	if resp.StatusCode != http.StatusSeeOther || resp.Header.Get("Location") != "/login" {
+		t.Fatalf("reset %d %s", resp.StatusCode, resp.Header.Get("Location"))
 	}
 	resp.Body.Close()
 
-	login := get(t, client, ts.URL+"/login")
-	csrf = csrfToken(t, readAll(t, login))
 	resp = post(t, client, ts.URL+"/login", url.Values{
-		"csrf": {csrf}, "username": {"ada"}, "password": {"first-password-ok"},
+		"username": {"ada"}, "password": {"first-password-ok"},
 	})
 	if resp.StatusCode != http.StatusUnauthorized {
 		t.Fatalf("old password %d", resp.StatusCode)
 	}
-	body := readAll(t, resp)
-	for i := 0; i < 4; i++ {
-		csrf = csrfToken(t, body)
-		resp = post(t, client, ts.URL+"/login", url.Values{
-			"csrf": {csrf}, "username": {"ada"}, "password": {"still-wrong-pass"},
-		})
-		body = readAll(t, resp)
-		if resp.StatusCode != http.StatusUnauthorized {
-			t.Fatalf("failure %d status %d", i, resp.StatusCode)
-		}
-	}
-	csrf = csrfToken(t, body)
+	resp.Body.Close()
 	resp = post(t, client, ts.URL+"/login", url.Values{
-		"csrf": {csrf}, "username": {"ada"}, "password": {"second-password-ok"},
+		"username": {"ada"}, "password": {"second-password-ok"},
 	})
-	if resp.StatusCode != http.StatusTooManyRequests {
-		t.Fatalf("lockout %d %s", resp.StatusCode, readAll(t, resp))
+	if resp.StatusCode != http.StatusSeeOther {
+		t.Fatalf("new password %d", resp.StatusCode)
 	}
 	resp.Body.Close()
 }
@@ -207,24 +173,9 @@ func readAll(t *testing.T, resp *http.Response) string {
 	return string(b)
 }
 
-func csrfToken(t *testing.T, body string) string {
-	t.Helper()
-	const marker = `name="csrf" value="`
-	i := strings.Index(body, marker)
-	if i < 0 {
-		t.Fatalf("no csrf in %s", body)
-	}
-	rest := body[i+len(marker):]
-	end := strings.IndexByte(rest, '"')
-	if end < 0 {
-		t.Fatal("csrf unterminated")
-	}
-	return rest[:end]
-}
-
-func cookieFlag(resp *http.Response, name string) bool {
+func sessionCookie(resp *http.Response) bool {
 	for _, c := range resp.Cookies() {
-		if c.Name == name && c.HttpOnly && c.SameSite == http.SameSiteStrictMode && !c.Secure {
+		if c.Name == "spm_session" && c.HttpOnly && c.SameSite == http.SameSiteStrictMode && !c.Secure {
 			return true
 		}
 	}
