@@ -28,8 +28,14 @@ import (
 const (
 	// DBFile is the database name inside the data directory.
 	DBFile = "spm.db"
-	// EnrollTTL is how long a one-time enroll code stays valid.
+	// EnrollTTL is how long a CLI enroll code stays valid.
 	EnrollTTL = 15 * time.Minute
+	// UIEnrollTTL is how long an enrollment token from the web UI stays valid.
+	UIEnrollTTL = 24 * time.Hour
+	// SetupTTL is how long a one-time admin setup or password-reset URL stays valid.
+	SetupTTL = 30 * time.Minute
+	// SessionTTL is how long a UI session cookie stays valid.
+	SessionTTL = 12 * time.Hour
 )
 
 var (
@@ -39,8 +45,12 @@ var (
 	ErrNotFound = errors.New("not found")
 	// ErrBadCode means the enroll code is unknown, used, or expired.
 	ErrBadCode = errors.New("enroll code is invalid or expired")
-	// ErrBadName means the host name is empty or has characters outside [A-Za-z0-9._-].
-	ErrBadName = errors.New("invalid host name")
+// ErrBadName means the host name is empty or has characters outside [A-Za-z0-9._-].
+ErrBadName = errors.New("invalid host name")
+// ErrLocked means login is temporarily refused after repeated failures.
+ErrLocked = errors.New("login locked")
+// ErrBadPassword means the username or password did not match.
+ErrBadPassword = errors.New("invalid credentials")
 )
 
 // Host is one enrolled machine. LastSeen is zero until the first report.
@@ -167,14 +177,25 @@ func (s *Store) AddHost(ctx context.Context, name string) (string, error) {
 
 // CreateEnrollCode returns a one-time code that Enroll will exchange for a host token.
 func (s *Store) CreateEnrollCode(ctx context.Context) (string, error) {
-	code, hash, err := newSecret(10, base32.StdEncoding.WithPadding(base32.NoPadding))
+	return s.CreateEnrollCodeFor(ctx, "", EnrollTTL)
+}
+
+// CreateEnrollCodeFor stores a hashed enroll code. label may be empty.
+// The code is single-use. ttl must be positive.
+func (s *Store) CreateEnrollCodeFor(ctx context.Context, label string, ttl time.Duration) (string, error) {
+	if label != "" && !ValidName(label) {
+		return "", ErrBadName
+	}
+	if ttl <= 0 {
+		return "", errors.New("enroll ttl must be positive")
+	}
+	code, _, err := newSecret(10, base32.StdEncoding.WithPadding(base32.NoPadding))
 	if err != nil {
 		return "", err
 	}
 	code = strings.ToLower(code)
-	hash = hashSecret(code)
-	exp := time.Now().UTC().Add(EnrollTTL).UnixMilli()
-	_, err = s.db.ExecContext(ctx, `INSERT INTO enroll_codes(code_hash, expires_at) VALUES (?, ?)`, hash, exp)
+	exp := time.Now().UTC().Add(ttl).UnixMilli()
+	_, err = s.db.ExecContext(ctx, `INSERT INTO enroll_codes(code_hash, expires_at, label) VALUES (?, ?, ?)`, hashSecret(code), exp, label)
 	if err != nil {
 		return "", err
 	}
@@ -183,9 +204,7 @@ func (s *Store) CreateEnrollCode(ctx context.Context) (string, error) {
 
 // Enroll consumes code and creates the host. The returned token is not stored.
 func (s *Store) Enroll(ctx context.Context, name, code string) (string, error) {
-	if !ValidName(name) {
-		return "", ErrBadName
-	}
+	name = strings.TrimSpace(name)
 	code = strings.ToLower(strings.TrimSpace(code))
 	if code == "" {
 		return "", ErrBadCode
@@ -212,6 +231,15 @@ func (s *Store) Enroll(ctx context.Context, name, code string) (string, error) {
 	}
 	if n != 1 {
 		return "", ErrBadCode
+	}
+	if name == "" {
+		if err := tx.QueryRowContext(ctx, `SELECT label FROM enroll_codes WHERE code_hash = ?`, hashSecret(code)).Scan(&name); err != nil {
+			return "", err
+		}
+		name = strings.TrimSpace(name)
+	}
+	if !ValidName(name) {
+		return "", ErrBadName
 	}
 	hostRes, err := tx.ExecContext(ctx, `INSERT INTO hosts(name, created_at) VALUES (?, ?)`, name, now)
 	if err != nil {
@@ -347,13 +375,27 @@ func (s *Store) SaveReport(ctx context.Context, hostID int64, rep report.Report,
 			return err
 		}
 	}
+	var lists any
+	if rep.Apt.ListsUpdatedAt != nil {
+		lists = rep.Apt.ListsUpdatedAt.UTC().UnixMilli()
+	}
+	reboot := 0
+	if rep.RebootRequired.Required {
+		reboot = 1
+	}
 	if _, err := tx.ExecContext(ctx, `
 		UPDATE hosts
 		SET agent_version = ?, os_id = ?, os_version_id = ?, arch = ?,
-		    hostname = ?, machine_id_hash = ?, last_seen = ?
+		    hostname = ?, machine_id_hash = ?, last_seen = ?,
+		    pretty_name = ?, pending_count = ?, security_count = ?,
+		    reboot_required = ?, kernel_running = ?, kernel_newest = ?,
+		    lists_updated_at = ?
 		WHERE id = ?`,
 		rep.AgentVersion, seen.OSID, seen.OSVersionID, seen.Arch,
-		rep.Host.Hostname, rep.Host.MachineIDHash, now, hostID,
+		rep.Host.Hostname, rep.Host.MachineIDHash, now,
+		rep.Host.OS.PrettyName, rep.Apt.PendingCount, rep.Apt.SecurityCount,
+		reboot, rep.Kernel.Running, rep.Kernel.NewestInstalled, lists,
+		hostID,
 	); err != nil {
 		return err
 	}

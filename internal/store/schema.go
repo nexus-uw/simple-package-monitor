@@ -56,4 +56,46 @@ CREATE TABLE enroll_codes (
 	used_at INTEGER
 );
 `,
+	`
+ALTER TABLE hosts ADD COLUMN pretty_name TEXT NOT NULL DEFAULT '';
+ALTER TABLE hosts ADD COLUMN pending_count INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE hosts ADD COLUMN security_count INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE hosts ADD COLUMN reboot_required INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE hosts ADD COLUMN kernel_running TEXT NOT NULL DEFAULT '';
+ALTER TABLE hosts ADD COLUMN kernel_newest TEXT NOT NULL DEFAULT '';
+ALTER TABLE hosts ADD COLUMN lists_updated_at INTEGER;
+
+ALTER TABLE enroll_codes ADD COLUMN label TEXT NOT NULL DEFAULT '';
+
+CREATE TABLE users (
+	id INTEGER PRIMARY KEY,
+	name TEXT NOT NULL UNIQUE,
+	password_hash TEXT NOT NULL,
+	created_at INTEGER NOT NULL
+);
+
+CREATE TABLE sessions (
+	token_hash TEXT PRIMARY KEY,
+	user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+	csrf TEXT NOT NULL,
+	expires_at INTEGER NOT NULL,
+	created_at INTEGER NOT NULL
+);
+
+CREATE TABLE user_tokens (
+	token_hash TEXT PRIMARY KEY,
+	purpose TEXT NOT NULL,
+	user_name TEXT NOT NULL DEFAULT '',
+	expires_at INTEGER NOT NULL,
+	used_at INTEGER
+);
+
+CREATE TABLE login_failures (
+	id INTEGER PRIMARY KEY,
+	username TEXT NOT NULL,
+	at INTEGER NOT NULL
+);
+
+CREATE INDEX login_failures_user ON login_failures(username, at);
+`,
 }
