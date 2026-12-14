@@ -17,6 +17,7 @@ import (
 	"github.com/nexus-uw/simple-package-monitor/internal/push"
 	"github.com/nexus-uw/simple-package-monitor/internal/report"
 	"github.com/nexus-uw/simple-package-monitor/internal/store"
+	"github.com/nexus-uw/simple-package-monitor/internal/ui"
 )
 
 // MaxReportBytes is the largest accepted report body.
@@ -25,6 +26,7 @@ const MaxReportBytes = 1 << 20
 const maxEnrollBytes = 4 << 10
 
 // New returns the HTTP handler. log receives operational lines and no secrets.
+// Session cookies are always Secure.
 func New(st *store.Store, pol Policy, log io.Writer) http.Handler {
 	if log == nil {
 		log = io.Discard
@@ -34,6 +36,7 @@ func New(st *store.Store, pol Policy, log io.Writer) http.Handler {
 	mux.HandleFunc("GET /healthz", s.healthz)
 	mux.HandleFunc("POST "+api.V1+"report", s.report)
 	mux.HandleFunc("POST "+api.V1+"enroll", s.enroll)
+	ui.New(st).Mount(mux)
 	return mux
 }
 

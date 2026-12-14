@@ -9,6 +9,7 @@ import (
 	"crypto/rand"
 	"crypto/subtle"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -68,4 +69,12 @@ func decode(encoded string) (salt, sum []byte, time, memory uint32, threads uint
 		return nil, nil, 0, 0, 0, false
 	}
 	return salt, sum, uint32(t), uint32(mem), uint8(p), true
+}
+
+// AcceptPassword reports whether a new password is an acceptable length.
+func AcceptPassword(password string) error {
+	if len(password) < 12 || len(password) > 128 {
+		return errors.New("password must be 12 to 128 characters")
+	}
+	return nil
 }

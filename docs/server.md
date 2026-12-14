@@ -48,8 +48,8 @@ spm-server user add ada
 spm-server user reset-password ada
 ```
 
-Each command prints a one-time `/reset/<token>` URL. There is no login page yet.
+Each command prints a one-time `/reset/<token>` URL. Open that path, or the startup `/setup/<token>` path, to set a password. Then use `/login`. The session cookie is always `HttpOnly`, `SameSite=Strict`, and `Secure`. `/api/v1/report` and `/api/v1/enroll` stay on bearer tokens. CSRF checks and login lockout are deferred.
 
 ## Deferred
 
-Host removal, token rotation, the agent `enroll` subcommand, ingest of anything but schema v1, and the HTML UI.
+Host removal, token rotation, the agent `enroll` subcommand, ingest of anything but schema v1, and the fleet and host pages.
