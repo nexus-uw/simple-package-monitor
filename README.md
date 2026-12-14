@@ -13,7 +13,7 @@ make build
 make test
 ```
 
-`make build` writes `bin/spm-agent` and `bin/spm-server`. `spm-server` listens for plain HTTP (default `:8080`, override with `SPM_LISTEN_ADDR`) and stores data under `SPM_DATA_DIR` (default `/data`). The database driver is `modernc.org/sqlite`, which builds without cgo. The HTML UI is a later milestone. See [docs/server.md](docs/server.md).
+`make build` writes `bin/spm-agent` and `bin/spm-server`. `spm-server` listens for plain HTTP (default `:8080`, override with `SPM_LISTEN_ADDR`) and stores data under `SPM_DATA_DIR` (default `/data`). The database driver is `modernc.org/sqlite`, which builds without cgo. With no admin user, startup logs a one-time setup URL. `spm-server user add` and `user reset-password` print reset URLs. The HTML UI is a later milestone. See [docs/server.md](docs/server.md).
 
 `make deb` writes `dist/spm-agent_<version>_amd64.deb` and the arm64 package with `dpkg-deb`. `<version>` is the git tag `vX.Y.Z` without the `v`, or `0.0.0-dev+<commit>` when that commit is not tagged. The package adds the `spm` system user, `/etc/spm/agent.conf` (0640 `root:spm`), and a systemd timer that is not enabled until enroll. Versioning rules are in [docs/versioning.md](docs/versioning.md).
 

@@ -35,8 +35,20 @@ Version headers follow [versioning.md](versioning.md). `410` is not returned whi
 | `SPM_DATA_DIR` | `/data` |
 | `SPM_LATEST_AGENT_VERSION` | this binary's version |
 | `SPM_MIN_AGENT_VERSION` | unset (every semver is supported) |
+| `SPM_PUBLIC_URL` | unset; setup and reset URLs are then paths |
 
 `GET /healthz` runs `SELECT 1` with a one-second timeout. `200` and `ok` means the database answered.
+
+## Admin users
+
+Passwords are argon2id (`golang.org/x/crypto/argon2`). When the `users` table is empty, startup logs a one-time `/setup/<token>` URL that expires in 30 minutes. The token is stored as a SHA-256 hash. A restart does not print it again until that token expires.
+
+```
+spm-server user add ada
+spm-server user reset-password ada
+```
+
+Each command prints a one-time `/reset/<token>` URL. There is no login page yet.
 
 ## Deferred
 

@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/http"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -250,4 +251,103 @@ func TestHostAddPrintsTokenOnce(t *testing.T) {
 	if code == "" || tokenOnStream(errBuf.String(), code) {
 		t.Fatalf("enroll stdout %q stderr %q", out.String(), errBuf.String())
 	}
+}
+
+func TestUserCLIPrintsResetURLOnce(t *testing.T) {
+	dir := t.TempDir()
+	getenv := func(k string) string {
+		if k == "SPM_DATA_DIR" {
+			return dir
+		}
+		if k == "SPM_PUBLIC_URL" {
+			return "https://spm.example/"
+		}
+		return ""
+	}
+	var out, errBuf bytes.Buffer
+	if code := run([]string{"user", "add", "ada"}, getenv, &out, &errBuf, context.Background()); code != 0 {
+		t.Fatalf("add exit %d stderr %s", code, errBuf.String())
+	}
+	url := strings.TrimSpace(out.String())
+	if !strings.HasPrefix(url, "https://spm.example/reset/") || tokenOnStream(errBuf.String(), strings.TrimPrefix(url, "https://spm.example/reset/")) {
+		t.Fatalf("stdout %q stderr %q", out.String(), errBuf.String())
+	}
+	out.Reset()
+	errBuf.Reset()
+	if code := run([]string{"user", "add", "ada"}, getenv, &out, &errBuf, context.Background()); code == 0 || out.Len() != 0 {
+		t.Fatalf("duplicate add exit stdout %q", out.String())
+	}
+	out.Reset()
+	errBuf.Reset()
+	if code := run([]string{"user", "reset-password", "ada"}, getenv, &out, &errBuf, context.Background()); code != 0 {
+		t.Fatalf("reset exit %d %s", code, errBuf.String())
+	}
+	reset := strings.TrimSpace(out.String())
+	if reset == url || !strings.HasPrefix(reset, "https://spm.example/reset/") || tokenOnStream(errBuf.String(), strings.TrimPrefix(reset, "https://spm.example/reset/")) {
+		t.Fatalf("reset stdout %q stderr %q", out.String(), errBuf.String())
+	}
+}
+
+func TestStartupLogsSetupURL(t *testing.T) {
+	dir := t.TempDir()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	getenv := func(k string) string {
+		switch k {
+		case "SPM_DATA_DIR":
+			return dir
+		case "SPM_LISTEN_ADDR":
+			return "127.0.0.1:0"
+		case "SPM_PUBLIC_URL":
+			return "https://spm.example"
+		default:
+			return ""
+		}
+	}
+	var errBuf lockedBuffer
+	done := make(chan int, 1)
+	go func() {
+		done <- run(nil, getenv, io.Discard, &errBuf, ctx)
+	}()
+	deadline := time.Now().Add(3 * time.Second)
+	for !strings.Contains(errBuf.String(), "https://spm.example/setup/") {
+		if time.Now().After(deadline) {
+			t.Fatalf("stderr %s", errBuf.String())
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	cancel()
+	select {
+	case code := <-done:
+		if code != 0 {
+			t.Fatalf("exit %d stderr %s", code, errBuf.String())
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("shutdown timed out")
+	}
+	st, err := store.Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	if _, created, err := st.EnsureSetupToken(context.Background()); err != nil || created {
+		t.Fatalf("second setup created=%v err=%v", created, err)
+	}
+}
+
+type lockedBuffer struct {
+	mu sync.Mutex
+	b  bytes.Buffer
+}
+
+func (l *lockedBuffer) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.b.Write(p)
+}
+
+func (l *lockedBuffer) String() string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.b.String()
 }

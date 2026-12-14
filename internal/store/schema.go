@@ -56,4 +56,20 @@ CREATE TABLE enroll_codes (
 	used_at INTEGER
 );
 `,
+	`
+CREATE TABLE users (
+	id INTEGER PRIMARY KEY,
+	name TEXT NOT NULL UNIQUE,
+	password_hash TEXT NOT NULL,
+	created_at INTEGER NOT NULL
+);
+
+CREATE TABLE user_tokens (
+	token_hash TEXT PRIMARY KEY,
+	purpose TEXT NOT NULL,
+	user_name TEXT NOT NULL DEFAULT '',
+	expires_at INTEGER NOT NULL,
+	used_at INTEGER
+);
+`,
 }
