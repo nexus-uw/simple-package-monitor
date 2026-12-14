@@ -53,6 +53,8 @@ func run(args []string, getenv func(string) string, stdout, stderr io.Writer, ct
 		return hostCmd(args[1:], getenv, stdout, stderr, ctx)
 	case "enroll-code":
 		return enrollCode(args[1:], getenv, stdout, stderr, ctx)
+	case "user":
+		return userCmd(args[1:], getenv, stdout, stderr, ctx)
 	default:
 		fmt.Fprintf(stderr, "spm-server: unknown command %q\n", args[0])
 		usage(stderr)
@@ -64,7 +66,9 @@ func usage(w io.Writer) {
 	fmt.Fprintf(w, "Usage: spm-server [--version|healthcheck]\n")
 	fmt.Fprintf(w, "       spm-server host add <name>\n")
 	fmt.Fprintf(w, "       spm-server host list\n")
-	fmt.Fprintf(w, "       spm-server enroll-code\n\n")
+	fmt.Fprintf(w, "       spm-server enroll-code\n")
+	fmt.Fprintf(w, "       spm-server user add <name>\n")
+	fmt.Fprintf(w, "       spm-server user reset-password <name>\n\n")
 	fmt.Fprintf(w, "Serves plain HTTP. A reverse proxy terminates TLS.\n")
 	fmt.Fprintf(w, "SPM_LISTEN_ADDR is the listen address (default :8080).\n")
 	fmt.Fprintf(w, "SPM_DATA_DIR is the SQLite directory (default /data).\n")
@@ -74,6 +78,8 @@ func usage(w io.Writer) {
 	fmt.Fprintf(w, "  spm-server healthcheck     GET local /healthz and exit 0 on 200 ok\n")
 	fmt.Fprintf(w, "  spm-server host add <name> print a one-time host token\n")
 	fmt.Fprintf(w, "  spm-server enroll-code     print a one-time enroll code\n")
+	fmt.Fprintf(w, "  spm-server user add        create an admin and print a reset URL\n")
+	fmt.Fprintf(w, "  spm-server user reset-password  print a one-time reset URL\n")
 }
 
 func listenAddr(getenv func(string) string) string {
@@ -97,6 +103,10 @@ func serve(ctx context.Context, getenv func(string) string, addr string, stderr 
 		return 1
 	}
 	defer st.Close()
+	if err := logSetup(ctx, st, getenv, stderr); err != nil {
+		fmt.Fprintf(stderr, "spm-server: %s\n", err)
+		return 1
+	}
 	pol, err := server.PolicyFromEnv(getenv, buildinfo.Version)
 	if err != nil {
 		fmt.Fprintf(stderr, "spm-server: %s\n", err)
