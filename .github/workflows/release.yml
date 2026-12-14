@@ -2,12 +2,18 @@ name: Release
 
 on:
   push:
+    branches:
+      - master
     tags:
       - "v*.*.*"
   workflow_dispatch:
 
 permissions:
   contents: read
+
+concurrency:
+  group: deb-release
+  cancel-in-progress: false
 
 jobs:
   deb:
@@ -19,6 +25,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0
           fetch-tags: true
 
       - name: Set up Go
@@ -29,9 +36,7 @@ jobs:
 
       - name: Version
         id: ver
-        run: |
-          set -euo pipefail
-          echo "version=$(sh scripts/version.sh)" >> "$GITHUB_OUTPUT"
+        run: echo "version=$(sh scripts/release-version.sh)" >> "$GITHUB_OUTPUT"
 
       - name: Build packages
         run: make deb VERSION="${{ steps.ver.outputs.version }}"
@@ -59,7 +64,7 @@ jobs:
 
   release:
     name: github release
-    if: github.event_name == 'push' && github.ref_type == 'tag'
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/master' || github.ref_type == 'tag')
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -68,6 +73,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0
           fetch-tags: true
 
       - name: Set up Go
@@ -78,12 +84,7 @@ jobs:
 
       - name: Version
         id: ver
-        run: |
-          set -euo pipefail
-          tag="${GITHUB_REF_NAME}"
-          ver="${tag#v}"
-          printf '%s\n' "$ver" | grep -Eq '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'
-          echo "version=${ver}" >> "$GITHUB_OUTPUT"
+        run: echo "version=$(sh scripts/release-version.sh)" >> "$GITHUB_OUTPUT"
 
       - name: Build packages
         run: make deb VERSION="${{ steps.ver.outputs.version }}"
@@ -115,9 +116,35 @@ jobs:
         run: |
           set -euo pipefail
           ver="${{ steps.ver.outputs.version }}"
-          gh release create "${GITHUB_REF_NAME}" \
-            --title "${GITHUB_REF_NAME}" \
-            --notes "Debian packages for spm-agent ${ver}. No apt repository and no package signatures yet." \
-            "dist/spm-agent_${ver}_amd64.deb" \
-            "dist/spm-agent_${ver}_arm64.deb" \
-            dist/SHA256SUMS
+          if [ "${GITHUB_REF}" = "refs/heads/master" ]; then
+            cp "dist/spm-agent_${ver}_amd64.deb" dist/spm-agent_master_amd64.deb
+            cp "dist/spm-agent_${ver}_arm64.deb" dist/spm-agent_master_arm64.deb
+            (
+              cd dist
+              sha256sum spm-agent_master_amd64.deb spm-agent_master_arm64.deb > SHA256SUMS
+              sha256sum -c SHA256SUMS
+            )
+            notes="Rolling master build ${ver}. No apt repository and no package signatures yet."
+            git tag -f master "${GITHUB_SHA}"
+            git push --force origin refs/tags/master
+            if gh release view master >/dev/null 2>&1; then
+              gh release edit master --prerelease --title "master (rolling)" --notes "$notes"
+              gh release upload master --clobber \
+                dist/spm-agent_master_amd64.deb \
+                dist/spm-agent_master_arm64.deb \
+                dist/SHA256SUMS
+            else
+              gh release create master --prerelease --title "master (rolling)" --notes "$notes" \
+                dist/spm-agent_master_amd64.deb \
+                dist/spm-agent_master_arm64.deb \
+                dist/SHA256SUMS
+            fi
+          else
+            notes="Debian packages for spm-agent ${ver}. No apt repository and no package signatures yet."
+            gh release create "${GITHUB_REF_NAME}" \
+              --title "${GITHUB_REF_NAME}" \
+              --notes "$notes" \
+              "dist/spm-agent_${ver}_amd64.deb" \
+              "dist/spm-agent_${ver}_arm64.deb" \
+              dist/SHA256SUMS
+          fi
