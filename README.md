@@ -2,7 +2,7 @@
 
 `spm` reports pending Debian and Ubuntu package updates. A host agent collects read-only status and, in later milestones, pushes it to a small self-hosted server. The agent does not install, upgrade, or remove packages, and there is no server-to-agent command channel.
 
-**Status: pre-alpha.** Milestone M3 stores reports in SQLite and enrolls hosts. The HTML UI is not built yet.
+**Status: pre-alpha.** The agent can enroll against the server and post reports. The fleet page is not built yet.
 
 ## Build
 
@@ -26,7 +26,26 @@ make build GOARCH=arm64
 
 `spm-agent --dump` prints one schema v1 JSON report to stdout. It refuses to run as root.
 
-`spm-agent run` reads `/etc/spm/agent.conf` and POSTs that report to `https://<server>/api/v1/report` with the host bearer token. It refuses `http://` URLs, verifies TLS with the system trust store, and does not log the token. The timer calls `run` every 6 hours once enroll enables it.
+`spm-agent run` reads `/etc/spm/agent.conf` and POSTs that report to `https://<server>/api/v1/report` with the host bearer token. It refuses `http://` URLs, verifies TLS with the system trust store, and does not log the token.
+
+## Install and enroll
+
+On the server:
+
+```
+spm-server enroll-code
+```
+
+Prints a one-time code. It expires in 15 minutes.
+
+On the agent host, as root:
+
+```
+sudo apt-get install ./spm-agent.deb
+sudo spm-agent enroll --server https://spm.example --code CODE
+```
+
+`enroll` refuses an `http://` URL, checks the server certificate with the system trust store, and writes `/etc/spm/agent.conf` as mode 0600, owned by root. It does not print the host token. It then enables and starts `spm-agent.timer`, which runs `spm-agent run` as the unprivileged user `spm`. `--no-systemd` skips the timer, for a test or a container.
 
 The report includes pending changes from `apt-get -s upgrade` and packages that only `apt-get -s dist-upgrade` would change (`held_back`, for example a new kernel image). Both are simulations: package state is unchanged and package lists are not refreshed. It also includes whether each change comes from a suite ending in `-security`, reboot-required state, OS release, the running and newest installed kernel, and the newest mtime under `/var/lib/apt/lists`. `apt-daily.timer` is what refreshes those lists.
 

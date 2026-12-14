@@ -31,13 +31,17 @@ func run(args []string, stdout, stderr io.Writer, euid int) int {
 	if len(args) > 0 && args[0] == "run" {
 		return runPush(args[1:], stdout, stderr, euid)
 	}
+	if len(args) > 0 && args[0] == "enroll" {
+		return runEnroll(args[1:], stdout, stderr)
+	}
 	fs := flag.NewFlagSet("spm-agent", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	dump := fs.Bool("dump", false, "print a schema v1 report as JSON and exit")
 	version := fs.Bool("version", false, "print the version and exit")
 	fs.Usage = func() {
 		fmt.Fprintf(stderr, "Usage: spm-agent --dump\n")
-		fmt.Fprintf(stderr, "       spm-agent run [--config %s]\n\n", config.DefaultPath)
+		fmt.Fprintf(stderr, "       spm-agent run [--config %s]\n", config.DefaultPath)
+		fmt.Fprintf(stderr, "       spm-agent enroll --server https://host --code CODE\n\n")
 		fmt.Fprintf(stderr, "Collect read-only Debian/Ubuntu package status.\n")
 		fmt.Fprintf(stderr, "Runs as a normal user. Simulates upgrades with apt-get -s and does not\n")
 		fmt.Fprintf(stderr, "change package state or refresh package lists.\n")

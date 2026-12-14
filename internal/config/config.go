@@ -1,7 +1,7 @@
 // Package config reads /etc/spm/agent.conf.
 //
-// The file is mode 0640 root:spm. enroll (a later milestone) writes
-// server_url and token. This parser accepts comments and blank lines.
+// enroll writes server_url and token as mode 0600. This parser accepts
+// comments and blank lines.
 package config
 
 import (
