@@ -7,6 +7,7 @@ import (
 	"errors"
 	"html/template"
 	"net/http"
+	"time"
 
 	"github.com/nexus-uw/simple-package-monitor/internal/auth"
 	"github.com/nexus-uw/simple-package-monitor/internal/store"
@@ -19,15 +20,20 @@ const sessionCookie = "spm_session"
 
 // UI serves login, logout, and the one-time password pages.
 type UI struct {
-	st   *store.Store
-	tmpl *template.Template
+	st     *store.Store
+	tmpl   *template.Template
+	status func(string) string
+	now    func() time.Time
 }
 
 // New parses templates. Session cookies are always Secure.
-func New(st *store.Store) *UI {
+// status returns "", "outdated", or "unsupported" for an agent version.
+func New(st *store.Store, status func(string) string) *UI {
 	return &UI{
-		st:   st,
-		tmpl: template.Must(template.ParseFS(files, "page.html")),
+		st:     st,
+		tmpl:   template.Must(template.ParseFS(files, "page.html")),
+		status: status,
+		now:    time.Now,
 	}
 }
 
@@ -49,6 +55,7 @@ type page struct {
 	Error   string
 	User    string
 	AskName bool
+	Rows    []Row
 }
 
 func (u *UI) loginForm(w http.ResponseWriter, r *http.Request) {
@@ -80,7 +87,20 @@ func (u *UI) login(w http.ResponseWriter, r *http.Request) {
 
 func (u *UI) home(w http.ResponseWriter, r *http.Request) {
 	sess := sessionFrom(r.Context())
-	u.render(w, http.StatusOK, page{Title: "spm", User: sess.Name}, "home")
+	hosts, err := u.st.ListFleet(r.Context())
+	if err != nil {
+		http.Error(w, "internal error", http.StatusInternalServerError)
+		return
+	}
+	now := time.Now()
+	if u.now != nil {
+		now = u.now()
+	}
+	u.render(w, http.StatusOK, page{
+		Title: "Fleet",
+		User:  sess.Name,
+		Rows:  BuildFleet(hosts, now, u.status),
+	}, "home")
 }
 
 func (u *UI) logout(w http.ResponseWriter, r *http.Request) {
