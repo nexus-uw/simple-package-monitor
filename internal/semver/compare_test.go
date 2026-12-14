@@ -41,3 +41,21 @@ func TestCompare(t *testing.T) {
 		t.Fatal("expected error")
 	}
 }
+
+func TestDebianGitVersion(t *testing.T) {
+	if !Valid("0.1.0~git9.abc1234") || Valid("0.1.0~git01.abc1234") || Valid("0.1.0~git9.ABC") {
+		t.Fatal("valid")
+	}
+	older, err := Compare("0.1.0~git9.aaa1111", "0.1.0~git10.bbb2222")
+	if err != nil || older != -1 {
+		t.Fatalf("count order %d %v", older, err)
+	}
+	pre, err := Compare("0.1.0~git10.aaa1111", "0.1.0")
+	if err != nil || pre != -1 {
+		t.Fatalf("before release %d %v", pre, err)
+	}
+	same, err := Compare("0.1.0~git10.aaa1111", "0.1.0~git10.ccc3333")
+	if err != nil || same != 0 {
+		t.Fatalf("sha ignored %d %v", same, err)
+	}
+}

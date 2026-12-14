@@ -20,6 +20,9 @@ func Valid(s string) bool {
 // Compare returns -1, 0, or 1 when a is less than, equal to, or greater than b
 // under SemVer 2.0.0 precedence. Build metadata is ignored. Both strings must
 // be valid semver.
+//
+// A rolling Debian version X.Y.Z~gitN.<sha> is accepted too. It is older than
+// X.Y.Z, and a larger commit count N is newer. The short sha is ignored.
 func Compare(a, b string) (int, error) {
 	pa, err := parse(a)
 	if err != nil {
@@ -46,8 +49,53 @@ type version struct {
 	pre                 []string
 }
 
+// parseDebianGit accepts 0.1.0~git12.abcdef, the version stamped into master builds.
+func parseDebianGit(s string) (version, bool) {
+	core, rest, ok := strings.Cut(s, "~git")
+	if !ok {
+		return version{}, false
+	}
+	count, sha, ok := strings.Cut(rest, ".")
+	if !ok || !numericID(count) || !hexID(sha) {
+		return version{}, false
+	}
+	parts := strings.Split(core, ".")
+	if len(parts) != 3 {
+		return version{}, false
+	}
+	nums := [3]int{}
+	for i, p := range parts {
+		if !numericID(p) {
+			return version{}, false
+		}
+		n, err := strconv.Atoi(p)
+		if err != nil {
+			return version{}, false
+		}
+		nums[i] = n
+	}
+	// 0.git.N is a pre-release of the upstream version, so it sorts before X.Y.Z.
+	return version{major: nums[0], minor: nums[1], patch: nums[2], pre: []string{"0", "git", count}}, true
+}
+
+func hexID(s string) bool {
+	if s == "" {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if (c < '0' || c > '9') && (c < 'a' || c > 'f') {
+			return false
+		}
+	}
+	return true
+}
+
 func parse(s string) (version, error) {
 	var zero version
+	if v, ok := parseDebianGit(s); ok {
+		return v, nil
+	}
 	if s == "" || strings.Contains(s, " ") {
 		return zero, errors.New("not semver")
 	}

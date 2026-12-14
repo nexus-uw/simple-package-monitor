@@ -1,6 +1,6 @@
 # Versions
 
-Agent and server versions are semver `MAJOR.MINOR.PATCH`. A git tag `vX.Y.Z` on the built commit is that version, injected with `-ldflags -X`. Any other commit is `0.0.0-dev+<commit sha>`. Both forms are valid semver. `spm-agent --version` and `spm-server --version` print it, and the `.deb` `Version` field uses the same string.
+Agent and server versions are semver `MAJOR.MINOR.PATCH`. A git tag `vX.Y.Z` on the built commit is that version, injected with `-ldflags -X`. A master build is `0.1.0~git<commit count>.<short sha>`: older than `0.1.0`, and a higher commit count is newer. Any other commit is `0.0.0-dev+<commit sha>`. `spm-agent --version` and `spm-server --version` print the stamped string, and the `.deb` `Version` field uses the same string.
 
 Reports keep `schema_version: 1` and `agent_version` (the semver above). The ingest prefix is `/api/v1/`. The client sends:
 

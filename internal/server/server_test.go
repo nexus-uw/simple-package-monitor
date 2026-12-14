@@ -241,6 +241,16 @@ func TestStatusAndPolicy(t *testing.T) {
 	}, "1.4.0"); err == nil {
 		t.Fatal("expected invalid min")
 	}
+	rolling := Policy{Latest: "0.1.0", Min: "0.1.0~git5.aaaaaaa"}
+	if got, err := Status("0.1.0~git4.bbbbbbb", rolling); err != nil || got != "unsupported" {
+		t.Fatalf("old rolling %q %v", got, err)
+	}
+	if got, err := Status("0.1.0~git6.ccccccc", rolling); err != nil || got != "outdated" {
+		t.Fatalf("newer rolling %q %v", got, err)
+	}
+	if got, err := Status("0.1.0", rolling); err != nil || got != "" {
+		t.Fatalf("release %q %v", got, err)
+	}
 }
 
 func openStore(t *testing.T) *store.Store {

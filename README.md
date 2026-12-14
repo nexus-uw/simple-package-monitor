@@ -38,14 +38,19 @@ spm-server enroll-code
 
 Prints a one-time code. It expires in 15 minutes.
 
-On the agent host, as root:
+On the agent host, as root. Use the host architecture (`amd64` or `arm64`). Pushes to `master` publish a rolling pre-release. There is no apt repository, and the packages are not signed yet.
 
 ```
-sudo apt-get install ./spm-agent.deb
+arch=$(dpkg --print-architecture)
+base=https://github.com/nexus-uw/simple-package-monitor/releases/download/master
+curl -fsSLO "${base}/spm-agent_master_${arch}.deb"
+curl -fsSLO "${base}/SHA256SUMS"
+grep "spm-agent_master_${arch}.deb" SHA256SUMS | sha256sum -c -
+sudo apt-get install "./spm-agent_master_${arch}.deb"
 sudo spm-agent enroll --server https://spm.example --code CODE
 ```
 
-`enroll` refuses an `http://` URL, checks the server certificate with the system trust store, and writes `/etc/spm/agent.conf` as `root:spm` mode 0640 so the `spm` user can read it but not change it. It fails if the `spm` group is missing. It does not print the host token. It then enables and starts `spm-agent.timer`, which runs `spm-agent run` as the unprivileged user `spm`. `--no-systemd` skips the timer, for a test or a container. The package creates the `spm` user and group and `/etc/spm` as `root:spm` mode 0750.
+`enroll` refuses an `http://` URL, checks the server certificate with the system trust store, and writes `/etc/spm/agent.conf` as `root:spm` mode 0640 so the `spm` user can read it but not change it. It fails if the `spm` group is missing. It does not print the host token. It then enables and starts `spm-agent.timer`, which runs `spm-agent run` as the unprivileged user `spm`. `--no-systemd` skips the timer, for a test or a container. The package creates the `spm` user and group and `/etc/spm` as `root:spm` mode 0750. The rolling package version is `0.1.0~git<count>.<sha>`, which apt treats as an upgrade of an older master build and as older than `0.1.0`. Set `SPM_LATEST_AGENT_VERSION=0.1.0` to mark every rolling agent outdated, or set it to a specific `0.1.0~git<count>.<sha>` to require that commit count. `SPM_MIN_AGENT_VERSION` uses the same comparison.
 
 The report includes pending changes from `apt-get -s upgrade` and packages that only `apt-get -s dist-upgrade` would change (`held_back`, for example a new kernel image). Both are simulations: package state is unchanged and package lists are not refreshed. It also includes whether each change comes from a suite ending in `-security`, reboot-required state, OS release, the running and newest installed kernel, and the newest mtime under `/var/lib/apt/lists`. `apt-daily.timer` is what refreshes those lists.
 
