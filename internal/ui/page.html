@@ -4,10 +4,13 @@
 <meta charset="utf-8">
 <title>{{.Title}}</title>
 <style>
-body { font-family: sans-serif; max-width: 32rem; margin: 2rem auto; }
+body { font-family: sans-serif; max-width: 48rem; margin: 2rem auto; }
 label { display: block; margin-top: 0.75rem; }
 button { margin-top: 1rem; }
 .error { color: #8a1f1f; }
+table { border-collapse: collapse; width: 100%; }
+th, td { text-align: left; padding: 0.3rem 0.5rem; border-bottom: 1px solid #ddd; }
+.badge { font-size: 0.85em; }
 </style>
 </head>
 <body>
@@ -33,6 +36,21 @@ button { margin-top: 1rem; }
 {{define "home"}}
 {{template "shell-start" .}}
 <p>Signed in as {{.User}}.</p>
+<table>
+<tr><th>Host</th><th>Last report</th><th>Pending</th><th>Security</th><th>Agent</th><th></th></tr>
+{{range .Rows}}
+<tr>
+<td><a href="/hosts/{{.Name}}">{{.DisplayName}}</a></td>
+<td>{{.LastReport}}</td>
+<td>{{.Pending}}</td>
+<td>{{.Security}}</td>
+<td>{{.AgentVersion}}{{if .AgentStatus}} <span class="badge">{{.AgentStatus}}</span>{{end}}</td>
+<td>{{if .Stale}}stale{{end}}</td>
+</tr>
+{{else}}
+<tr><td colspan="6">No hosts yet.</td></tr>
+{{end}}
+</table>
 <form method="post" action="/logout">
 <button type="submit">Log out</button>
 </form>

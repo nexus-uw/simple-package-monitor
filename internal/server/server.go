@@ -36,7 +36,13 @@ func New(st *store.Store, pol Policy, log io.Writer) http.Handler {
 	mux.HandleFunc("GET /healthz", s.healthz)
 	mux.HandleFunc("POST "+api.V1+"report", s.report)
 	mux.HandleFunc("POST "+api.V1+"enroll", s.enroll)
-	ui.New(st).Mount(mux)
+	ui.New(st, func(version string) string {
+		label, err := Status(version, pol)
+		if err != nil {
+			return ""
+		}
+		return label
+	}).Mount(mux)
 	return mux
 }
 

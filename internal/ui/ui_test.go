@@ -9,8 +9,10 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/nexus-uw/simple-package-monitor/internal/auth"
+	"github.com/nexus-uw/simple-package-monitor/internal/report"
 	"github.com/nexus-uw/simple-package-monitor/internal/server"
 	"github.com/nexus-uw/simple-package-monitor/internal/store"
 )
@@ -123,6 +125,73 @@ func TestResetPassword(t *testing.T) {
 		t.Fatalf("new password %d", resp.StatusCode)
 	}
 	resp.Body.Close()
+}
+
+func TestFleetPageOrderAndAuth(t *testing.T) {
+	st, err := store.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { st.Close() })
+	ctx := context.Background()
+	if _, err := st.AddHost(ctx, "quiet"); err != nil {
+		t.Fatal(err)
+	}
+	token, err := st.AddHost(ctx, "secure")
+	if err != nil {
+		t.Fatal(err)
+	}
+	host, err := st.Authenticate(ctx, token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rep := report.New("1.0.0", time.Now().UTC())
+	rep.Host.Hostname = "secure.example"
+	rep.Apt.Packages = []report.Package{{
+		Name: "openssl", Arch: "amd64", Installed: "1", Candidate: "2", Security: true, Origin: "Debian:12/bookworm-security",
+	}}
+	rep.Apt.PendingCount = 1
+	rep.Apt.SecurityCount = 1
+	if err := st.SaveReport(ctx, host.ID, rep, []byte(`{}`), store.Seen{}); err != nil {
+		t.Fatal(err)
+	}
+	hash, err := auth.Hash("correct horse battery")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.AddUser(ctx, "ada", hash); err != nil {
+		t.Fatal(err)
+	}
+	ts := httptest.NewTLSServer(server.New(st, server.Policy{Latest: "1.2.0"}, io.Discard))
+	t.Cleanup(ts.Close)
+	jar, err := cookiejar.New(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := ts.Client()
+	client.Jar = jar
+	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+
+	resp := get(t, client, ts.URL+"/")
+	if resp.StatusCode != http.StatusSeeOther || resp.Header.Get("Location") != "/login" {
+		t.Fatalf("redirect %d %s", resp.StatusCode, resp.Header.Get("Location"))
+	}
+	resp.Body.Close()
+
+	resp = post(t, client, ts.URL+"/login", url.Values{"username": {"ada"}, "password": {"correct horse battery"}})
+	if resp.StatusCode != http.StatusSeeOther {
+		t.Fatalf("login %d", resp.StatusCode)
+	}
+	resp.Body.Close()
+	page := readAll(t, get(t, client, ts.URL+"/"))
+	quiet := strings.Index(page, `href="/hosts/quiet"`)
+	secure := strings.Index(page, `href="/hosts/secure"`)
+	if quiet < 0 || secure < 0 || quiet > secure {
+		t.Fatalf("order quiet=%d secure=%d\n%s", quiet, secure, page)
+	}
+	if !strings.Contains(page, "outdated") || !strings.Contains(page, "never") {
+		t.Fatalf("page %s", page)
+	}
 }
 
 func testServer(t *testing.T) (*httptest.Server, *http.Client, *store.Store) {
