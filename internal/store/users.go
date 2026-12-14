@@ -8,7 +8,23 @@ import (
 	"errors"
 	"strings"
 	"time"
+
+	"github.com/nexus-uw/simple-package-monitor/internal/auth"
 )
+
+const (
+	// SessionTTL is how long a UI login stays valid.
+	SessionTTL = 12 * time.Hour
+
+	loginFailureLimit = 5
+	loginLockout      = 15 * time.Minute
+)
+
+// ErrLocked means login is refused after repeated failures.
+var ErrLocked = errors.New("login locked")
+
+// ErrBadPassword means the username or password did not match.
+var ErrBadPassword = errors.New("invalid credentials")
 
 // SetupTTL is how long a one-time admin setup or password-reset URL stays valid.
 const SetupTTL = 30 * time.Minute
@@ -174,6 +190,121 @@ func (s *Store) RedeemReset(ctx context.Context, token, passwordHash string) err
 		return err
 	}
 	return tx.Commit()
+}
+
+// Login checks the password and the failure lockout.
+// A missing user still runs argon2id against a dummy hash.
+func (s *Store) Login(ctx context.Context, name, password string) (int64, error) {
+	name = strings.TrimSpace(name)
+	now := time.Now().UTC()
+	locked, err := s.loginLocked(ctx, name, now)
+	if err != nil {
+		return 0, err
+	}
+	if locked {
+		auth.Verify(auth.DummyHash, password)
+		return 0, ErrLocked
+	}
+	var id int64
+	var hash string
+	err = s.db.QueryRowContext(ctx, `SELECT id, password_hash FROM users WHERE name = ?`, name).Scan(&id, &hash)
+	if errors.Is(err, sql.ErrNoRows) {
+		auth.Verify(auth.DummyHash, password)
+		if err := s.noteLoginFailure(ctx, name, now); err != nil {
+			return 0, err
+		}
+		return 0, ErrBadPassword
+	}
+	if err != nil {
+		return 0, err
+	}
+	if !auth.Verify(hash, password) {
+		if err := s.noteLoginFailure(ctx, name, now); err != nil {
+			return 0, err
+		}
+		return 0, ErrBadPassword
+	}
+	if _, err := s.db.ExecContext(ctx, `DELETE FROM login_failures WHERE username = ?`, name); err != nil {
+		return 0, err
+	}
+	return id, nil
+}
+
+func (s *Store) loginLocked(ctx context.Context, name string, now time.Time) (bool, error) {
+	var n int
+	cutoff := now.Add(-loginLockout).UnixMilli()
+	err := s.db.QueryRowContext(ctx, `
+		SELECT COUNT(*) FROM login_failures
+		WHERE username = ? AND at > ?`, name, cutoff).Scan(&n)
+	return n >= loginFailureLimit, err
+}
+
+func (s *Store) noteLoginFailure(ctx context.Context, name string, now time.Time) error {
+	_, err := s.db.ExecContext(ctx, `INSERT INTO login_failures(username, at) VALUES (?, ?)`, name, now.UnixMilli())
+	return err
+}
+
+// Session is an authenticated UI session. CSRF is the form token, not the cookie.
+type Session struct {
+	UserID int64
+	Name   string
+	CSRF   string
+}
+
+// CreateSession stores a hashed session cookie and returns the cookie value and CSRF token.
+func (s *Store) CreateSession(ctx context.Context, userID int64) (cookie, csrf string, err error) {
+	cookie, err = randomToken()
+	if err != nil {
+		return "", "", err
+	}
+	csrf, err = randomToken()
+	if err != nil {
+		return "", "", err
+	}
+	now := time.Now().UTC()
+	_, err = s.db.ExecContext(ctx, `
+		INSERT INTO sessions(token_hash, user_id, csrf, expires_at, created_at)
+		VALUES (?, ?, ?, ?, ?)`,
+		hashSecret(cookie), userID, csrf, now.Add(SessionTTL).UnixMilli(), now.UnixMilli())
+	if err != nil {
+		return "", "", err
+	}
+	return cookie, csrf, nil
+}
+
+// LookupSession returns the session for a cookie value.
+func (s *Store) LookupSession(ctx context.Context, cookie string) (Session, error) {
+	cookie = strings.TrimSpace(cookie)
+	if cookie == "" || len(cookie) > 256 {
+		return Session{}, ErrNotFound
+	}
+	var sess Session
+	var exp int64
+	err := s.db.QueryRowContext(ctx, `
+		SELECT s.user_id, u.name, s.csrf, s.expires_at
+		FROM sessions s JOIN users u ON u.id = s.user_id
+		WHERE s.token_hash = ?`, hashSecret(cookie)).Scan(&sess.UserID, &sess.Name, &sess.CSRF, &exp)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Session{}, ErrNotFound
+	}
+	if err != nil {
+		return Session{}, err
+	}
+	if time.Now().UTC().UnixMilli() > exp {
+		_, _ = s.db.ExecContext(ctx, `DELETE FROM sessions WHERE token_hash = ?`, hashSecret(cookie))
+		return Session{}, ErrNotFound
+	}
+	return sess, nil
+}
+
+// DeleteSession removes a session cookie.
+func (s *Store) DeleteSession(ctx context.Context, cookie string) error {
+	cookie = strings.TrimSpace(cookie)
+	if cookie == "" {
+		return nil
+	}
+	_, err := s.db.ExecContext(ctx, `DELETE FROM sessions WHERE token_hash = ?`, hashSecret(cookie))
+	return err
 }
 
 func randomToken() (string, error) {

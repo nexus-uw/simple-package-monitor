@@ -36,6 +36,7 @@ Version headers follow [versioning.md](versioning.md). `410` is not returned whi
 | `SPM_LATEST_AGENT_VERSION` | this binary's version |
 | `SPM_MIN_AGENT_VERSION` | unset (every semver is supported) |
 | `SPM_PUBLIC_URL` | unset; setup and reset URLs are then paths |
+| `SPM_COOKIE_SECURE` | on; set `0` only for plain HTTP without a TLS proxy |
 
 `GET /healthz` runs `SELECT 1` with a one-second timeout. `200` and `ok` means the database answered.
 
@@ -48,8 +49,8 @@ spm-server user add ada
 spm-server user reset-password ada
 ```
 
-Each command prints a one-time `/reset/<token>` URL. There is no login page yet.
+Each command prints a one-time `/reset/<token>` URL. Open that path, or the startup `/setup/<token>` path, to set a password. Then use `/login`. The session cookie is `HttpOnly`, `SameSite=Strict`, and `Secure` unless `SPM_COOKIE_SECURE=0`. Five failed logins in 15 minutes lock the account for 15 minutes. UI forms require a CSRF token. `/api/v1/report` and `/api/v1/enroll` stay on bearer tokens.
 
 ## Deferred
 
-Host removal, token rotation, the agent `enroll` subcommand, ingest of anything but schema v1, and the HTML UI.
+Host removal, token rotation, the agent `enroll` subcommand, ingest of anything but schema v1, and the fleet and host pages.

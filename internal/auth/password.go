@@ -9,6 +9,7 @@ import (
 	"crypto/rand"
 	"crypto/subtle"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -69,3 +70,21 @@ func decode(encoded string) (salt, sum []byte, time, memory uint32, threads uint
 	}
 	return salt, sum, uint32(t), uint32(mem), uint8(p), true
 }
+
+// AcceptPassword reports whether a new password is an acceptable length.
+func AcceptPassword(password string) error {
+	if len(password) < 12 || len(password) > 128 {
+		return errors.New("password must be 12 to 128 characters")
+	}
+	return nil
+}
+
+// DummyHash is verified when the user is missing or locked so those
+// requests still pay for argon2id.
+var DummyHash = func() string {
+	h, err := Hash("spm-dummy-password")
+	if err != nil {
+		panic(err)
+	}
+	return h
+}()

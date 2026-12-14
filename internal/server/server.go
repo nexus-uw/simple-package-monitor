@@ -17,6 +17,7 @@ import (
 	"github.com/nexus-uw/simple-package-monitor/internal/push"
 	"github.com/nexus-uw/simple-package-monitor/internal/report"
 	"github.com/nexus-uw/simple-package-monitor/internal/store"
+	"github.com/nexus-uw/simple-package-monitor/internal/ui"
 )
 
 // MaxReportBytes is the largest accepted report body.
@@ -24,16 +25,31 @@ const MaxReportBytes = 1 << 20
 
 const maxEnrollBytes = 4 << 10
 
+// Config is the HTTP server configuration. Cookies are Secure unless
+// InsecureCookies is set, which is only for plain HTTP development.
+type Config struct {
+	Policy          Policy
+	Log             io.Writer
+	InsecureCookies bool
+}
+
 // New returns the HTTP handler. log receives operational lines and no secrets.
+// Session cookies are Secure.
 func New(st *store.Store, pol Policy, log io.Writer) http.Handler {
-	if log == nil {
-		log = io.Discard
+	return Handler(st, Config{Policy: pol, Log: log})
+}
+
+// Handler returns the HTTP handler for cfg.
+func Handler(st *store.Store, cfg Config) http.Handler {
+	if cfg.Log == nil {
+		cfg.Log = io.Discard
 	}
-	s := &srv{st: st, pol: pol, log: log}
+	s := &srv{st: st, pol: cfg.Policy, log: cfg.Log}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", s.healthz)
 	mux.HandleFunc("POST "+api.V1+"report", s.report)
 	mux.HandleFunc("POST "+api.V1+"enroll", s.enroll)
+	ui.New(st, cfg.InsecureCookies).Mount(mux)
 	return mux
 }
 

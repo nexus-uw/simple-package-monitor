@@ -89,6 +89,15 @@ func listenAddr(getenv func(string) string) string {
 	return ":8080"
 }
 
+func insecureCookies(getenv func(string) string) bool {
+	switch strings.ToLower(strings.TrimSpace(getenv("SPM_COOKIE_SECURE"))) {
+	case "0", "false", "no":
+		return true
+	default:
+		return false
+	}
+}
+
 func dataDir(getenv func(string) string) string {
 	if v := strings.TrimSpace(getenv("SPM_DATA_DIR")); v != "" {
 		return v
@@ -117,7 +126,11 @@ func serve(ctx context.Context, getenv func(string) string, addr string, stderr 
 		fmt.Fprintf(stderr, "spm-server: %s\n", err)
 		return 1
 	}
-	return serveListener(ctx, ln, stderr, server.New(st, pol, stderr))
+	return serveListener(ctx, ln, stderr, server.Handler(st, server.Config{
+		Policy:          pol,
+		Log:             stderr,
+		InsecureCookies: insecureCookies(getenv),
+	}))
 }
 
 func serveListener(ctx context.Context, ln net.Listener, stderr io.Writer, h http.Handler) int {

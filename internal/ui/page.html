@@ -1,0 +1,54 @@
+{{define "shell-start"}}<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>{{.Title}}</title>
+<style>
+body { font-family: sans-serif; max-width: 32rem; margin: 2rem auto; }
+label { display: block; margin-top: 0.75rem; }
+button { margin-top: 1rem; }
+.error { color: #8a1f1f; }
+</style>
+</head>
+<body>
+<h1>{{.Title}}</h1>
+{{if .Error}}<p class="error">{{.Error}}</p>{{end}}
+{{end}}
+
+{{define "shell-end"}}
+</body>
+</html>
+{{end}}
+
+{{define "login"}}
+{{template "shell-start" .}}
+<form method="post" action="/login">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<label>Username <input name="username" autocomplete="username" required></label>
+<label>Password <input name="password" type="password" autocomplete="current-password" required></label>
+<button type="submit">Log in</button>
+</form>
+{{template "shell-end" .}}
+{{end}}
+
+{{define "home"}}
+{{template "shell-start" .}}
+<p>Signed in as {{.User}}.</p>
+<form method="post" action="/logout">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<button type="submit">Log out</button>
+</form>
+{{template "shell-end" .}}
+{{end}}
+
+{{define "password"}}
+{{template "shell-start" .}}
+<form method="post">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+{{if .AskName}}<label>Username <input name="username" autocomplete="username" required></label>{{end}}
+<label>Password <input name="password" type="password" autocomplete="new-password" required></label>
+<label>Confirm <input name="confirm" type="password" autocomplete="new-password" required></label>
+<button type="submit">Save password</button>
+</form>
+{{template "shell-end" .}}
+{{end}}
