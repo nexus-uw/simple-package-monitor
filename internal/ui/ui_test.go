@@ -132,16 +132,17 @@ func testServer(t *testing.T) (*httptest.Server, *http.Client, *store.Store) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { st.Close() })
-	h := server.Handler(st, server.Config{InsecureCookies: true, Log: io.Discard})
-	ts := httptest.NewServer(h)
+	ts := httptest.NewTLSServer(server.New(st, server.Policy{}, io.Discard))
 	t.Cleanup(ts.Close)
 	jar, err := cookiejar.New(nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	client := &http.Client{Jar: jar, CheckRedirect: func(*http.Request, []*http.Request) error {
+	client := ts.Client()
+	client.Jar = jar
+	client.CheckRedirect = func(*http.Request, []*http.Request) error {
 		return http.ErrUseLastResponse
-	}}
+	}
 	return ts, client, st
 }
 
@@ -175,7 +176,7 @@ func readAll(t *testing.T, resp *http.Response) string {
 
 func sessionCookie(resp *http.Response) bool {
 	for _, c := range resp.Cookies() {
-		if c.Name == "spm_session" && c.HttpOnly && c.SameSite == http.SameSiteStrictMode && !c.Secure {
+		if c.Name == "spm_session" && c.HttpOnly && c.Secure && c.SameSite == http.SameSiteStrictMode {
 			return true
 		}
 	}

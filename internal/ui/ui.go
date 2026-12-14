@@ -19,17 +19,15 @@ const sessionCookie = "spm_session"
 
 // UI serves login, logout, and the one-time password pages.
 type UI struct {
-	st       *store.Store
-	tmpl     *template.Template
-	insecure bool
+	st   *store.Store
+	tmpl *template.Template
 }
 
-// New parses templates. insecureCookies omits the Secure flag for plain HTTP tests.
-func New(st *store.Store, insecureCookies bool) *UI {
+// New parses templates. Session cookies are always Secure.
+func New(st *store.Store) *UI {
 	return &UI{
-		st:       st,
-		tmpl:     template.Must(template.ParseFS(files, "page.html")),
-		insecure: insecureCookies,
+		st:   st,
+		tmpl: template.Must(template.ParseFS(files, "page.html")),
 	}
 }
 
@@ -193,7 +191,7 @@ func (u *UI) setCookie(w http.ResponseWriter, name, value string, maxAge int) {
 		Path:     "/",
 		MaxAge:   maxAge,
 		HttpOnly: true,
-		Secure:   !u.insecure,
+		Secure:   true,
 		SameSite: http.SameSiteStrictMode,
 	})
 }
