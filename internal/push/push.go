@@ -50,30 +50,40 @@ func NewHTTPSClient() *http.Client {
 
 // Endpoint checks that serverURL is an https origin and returns the ingest URL.
 func Endpoint(serverURL string) (string, error) {
+	u, err := Origin(serverURL)
+	if err != nil {
+		return "", err
+	}
+	u.Path = api.V1 + "report"
+	return u.String(), nil
+}
+
+// Origin checks that serverURL is an https origin with no path, query, or user info.
+func Origin(serverURL string) (*url.URL, error) {
 	u, err := url.Parse(strings.TrimSpace(serverURL))
 	if err != nil || u.Host == "" {
-		return "", errors.New("server URL must be an https origin")
+		return nil, errors.New("server URL must be an https origin")
 	}
 	if u.User != nil {
-		return "", errors.New("server URL must not contain user info")
+		return nil, errors.New("server URL must not contain user info")
 	}
 	switch u.Scheme {
 	case "https":
 	case "http":
-		return "", errors.New("refusing http URL; the server must be https")
+		return nil, errors.New("refusing http URL; the server must be https")
 	default:
-		return "", errors.New("server URL must use https")
+		return nil, errors.New("server URL must use https")
 	}
 	if u.Path != "" && u.Path != "/" {
-		return "", errors.New("server URL must not include a path")
+		return nil, errors.New("server URL must not include a path")
 	}
 	if u.RawQuery != "" || u.Fragment != "" {
-		return "", errors.New("server URL must not include a query or fragment")
+		return nil, errors.New("server URL must not include a query or fragment")
 	}
-	u.Path = api.V1 + "report"
+	u.Path = ""
 	u.RawQuery = ""
 	u.Fragment = ""
-	return u.String(), nil
+	return u, nil
 }
 
 // Result is the non-fatal part of a push. Warnings are already safe to log:
