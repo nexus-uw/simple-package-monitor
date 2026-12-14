@@ -69,6 +69,10 @@ func runEnroll(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "spm-agent: hostname %q cannot be used as the host name\n", name)
 		return 1
 	}
+	if _, err := config.SPMGroup(); err != nil {
+		fmt.Fprintf(stderr, "spm-agent: %s\n", err.Error())
+		return 1
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
 	var client *http.Client

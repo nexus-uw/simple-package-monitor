@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"errors"
 	"io"
 	"net/http/httptest"
 	"os"
@@ -20,11 +21,19 @@ func TestEnrollWritesConfigAndEnablesTimer(t *testing.T) {
 	dir := t.TempDir()
 	conf := filepath.Join(dir, "agent.conf")
 	prevClient, prevHost, prevTimer := httpClient, hostName, enableTimer
+	prevGroup, prevChown := config.SPMGroup, config.ChownFile
 	t.Cleanup(func() {
 		httpClient, hostName, enableTimer = prevClient, prevHost, prevTimer
+		config.SPMGroup, config.ChownFile = prevGroup, prevChown
 	})
 	httpClient = ts.Client
 	hostName = func() (string, error) { return "web1", nil }
+	config.SPMGroup = func() (int, error) { return 42, nil }
+	var chownUID, chownGID int
+	config.ChownFile = func(_ string, uid, gid int) error {
+		chownUID, chownGID = uid, gid
+		return nil
+	}
 	var timer []string
 	enableTimer = func(context.Context) error {
 		timer = append(timer, "enable", "--now", timerUnit)
@@ -53,8 +62,11 @@ func TestEnrollWritesConfigAndEnablesTimer(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if info.Mode().Perm() != 0o600 {
+	if info.Mode().Perm() != 0o640 {
 		t.Fatalf("mode %o", info.Mode().Perm())
+	}
+	if chownUID != 0 || chownGID != 42 {
+		t.Fatalf("chown %d:%d", chownUID, chownGID)
 	}
 	if strings.Join(timer, " ") != "enable --now spm-agent.timer" {
 		t.Fatalf("timer %v", timer)
@@ -88,6 +100,22 @@ func TestEnrollWritesConfigAndEnablesTimer(t *testing.T) {
 	}
 	if !strings.Contains(errBuf.String(), "refusing http") {
 		t.Fatalf("stderr %s", errBuf.String())
+	}
+
+	out.Reset()
+	errBuf.Reset()
+	config.SPMGroup = func() (int, error) {
+		return 0, errors.New("group spm does not exist; install the spm-agent package")
+	}
+	missing := filepath.Join(dir, "missing.conf")
+	if c := run([]string{"enroll", "--server", ts.URL, "--code", "unused", "--config", missing, "--no-systemd"}, &out, &errBuf, 0); c == 0 {
+		t.Fatal("expected missing group to fail")
+	}
+	if !strings.Contains(errBuf.String(), "group spm does not exist") || strings.Contains(errBuf.String(), "unused") {
+		t.Fatalf("stderr %s", errBuf.String())
+	}
+	if _, err := os.Stat(missing); !os.IsNotExist(err) {
+		t.Fatal("config written without the spm group")
 	}
 }
 
