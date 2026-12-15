@@ -82,4 +82,14 @@ CREATE TABLE sessions (
 `,
 	`ALTER TABLE sessions ADD COLUMN csrf TEXT NOT NULL DEFAULT '';`,
 	`ALTER TABLE users ADD COLUMN login_clear INTEGER NOT NULL DEFAULT 0;`,
+	`
+ALTER TABLE packages ADD COLUMN first_seen INTEGER NOT NULL DEFAULT 0;
+
+CREATE TABLE alert_state (
+	host_id INTEGER NOT NULL REFERENCES hosts(id) ON DELETE CASCADE,
+	kind TEXT NOT NULL,
+	firing INTEGER NOT NULL,
+	PRIMARY KEY (host_id, kind)
+);
+`,
 }

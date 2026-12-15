@@ -7,9 +7,6 @@ import (
 	"github.com/nexus-uw/simple-package-monitor/internal/store"
 )
 
-// staleAfter is twice the agent's 6h timer.
-const staleAfter = 12 * time.Hour
-
 // HostPage is the per-host report.
 type HostPage struct {
 	Name         string
@@ -66,7 +63,7 @@ func BuildFleet(hosts []store.FleetHost, now time.Time, status func(string) stri
 			row.LastReport = "never"
 		} else {
 			row.LastReport = relative(now.Sub(h.LastSeen))
-			if !h.LastSeen.After(now.Add(-staleAfter)) {
+			if !h.LastSeen.After(now.Add(-store.StaleAfter)) {
 				row.Stale = true
 			}
 		}

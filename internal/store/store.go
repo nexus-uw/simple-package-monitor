@@ -30,6 +30,10 @@ const (
 	DBFile = "spm.db"
 	// EnrollTTL is how long a one-time enroll code stays valid.
 	EnrollTTL = 15 * time.Minute
+	// StaleAfter is how long a host can go without a report before the fleet
+	// marks it stale, and the default for ntfy stale alerts. It is twice the
+	// agent's 6h timer.
+	StaleAfter = 12 * time.Hour
 )
 
 var (
@@ -334,6 +338,10 @@ func (s *Store) SaveReport(ctx context.Context, hostID int64, rep report.Report,
 	); err != nil {
 		return err
 	}
+	kept, err := packageSeen(ctx, tx, hostID)
+	if err != nil {
+		return err
+	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM packages WHERE host_id = ?`, hostID); err != nil {
 		return err
 	}
@@ -345,10 +353,14 @@ func (s *Store) SaveReport(ctx context.Context, hostID int64, rep report.Report,
 		if p.HeldBack {
 			held = 1
 		}
+		first := now
+		if prev, ok := kept[p.Name+"\x00"+p.Arch]; ok && prev.candidate == p.Candidate && prev.seen > 0 {
+			first = prev.seen
+		}
 		if _, err := tx.ExecContext(ctx, `
-			INSERT INTO packages(host_id, name, arch, installed, candidate, security, held_back, origin)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-			hostID, p.Name, p.Arch, p.Installed, p.Candidate, sec, held, p.Origin,
+			INSERT INTO packages(host_id, name, arch, installed, candidate, security, held_back, origin, first_seen)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			hostID, p.Name, p.Arch, p.Installed, p.Candidate, sec, held, p.Origin, first,
 		); err != nil {
 			return err
 		}

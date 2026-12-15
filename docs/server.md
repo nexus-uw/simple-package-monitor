@@ -29,8 +29,16 @@ Version headers follow [versioning.md](versioning.md). `410` is not returned whi
 | `SPM_LATEST_AGENT_VERSION` | this binary's version |
 | `SPM_MIN_AGENT_VERSION` | unset (every semver is supported) |
 | `SPM_PUBLIC_URL` | unset; setup and reset URLs are then paths |
+| `SPM_NTFY_URL` | unset; ntfy alerts stay off |
+| `SPM_NTFY_TOKEN` | unset; sent as `Authorization: Bearer` when set, and never logged |
+| `SPM_ALERT_STALE_HOURS` | 12, the same window the fleet uses for stale hosts |
+| `SPM_ALERT_PATCH_DAYS` | 7 |
 
 `GET /healthz` runs `SELECT 1` with a one-second timeout. `200` and `ok` means the database answered.
+
+## Alerts
+
+Set `SPM_NTFY_URL` to an https topic, such as `https://ntfy.sh/mytopic`. An `http://` URL is rejected at startup. Every 15 minutes, and once at startup, spm-server checks each non-revoked host that has reported. It posts once when the host's last report is older than the stale window, and once when that clears. It posts once when a security update has been pending for more than `SPM_ALERT_PATCH_DAYS`, and once when that clears. The pending clock is the report's receive time and stays with that package and candidate version until the package is upgraded or the candidate changes. A failed post is retried on the next check. `spm-server ntfy-test` sends one test message.
 
 ## Admin users
 

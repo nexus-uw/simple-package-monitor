@@ -16,6 +16,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/nexus-uw/simple-package-monitor/internal/alert"
 	"github.com/nexus-uw/simple-package-monitor/internal/buildinfo"
 	"github.com/nexus-uw/simple-package-monitor/internal/server"
 	"github.com/nexus-uw/simple-package-monitor/internal/store"
@@ -55,6 +56,8 @@ func run(args []string, getenv func(string) string, stdout, stderr io.Writer, ct
 		return enrollCode(args[1:], getenv, stdout, stderr, ctx)
 	case "user":
 		return userCmd(args[1:], getenv, stdout, stderr, ctx)
+	case "ntfy-test":
+		return ntfyTest(args[1:], getenv, stdout, stderr, ctx)
 	default:
 		fmt.Fprintf(stderr, "spm-server: unknown command %q\n", args[0])
 		usage(stderr)
@@ -69,12 +72,16 @@ func usage(w io.Writer) {
 	fmt.Fprintf(w, "       spm-server host list\n")
 	fmt.Fprintf(w, "       spm-server enroll-code\n")
 	fmt.Fprintf(w, "       spm-server user add <name>\n")
-	fmt.Fprintf(w, "       spm-server user reset-password <name>\n\n")
+	fmt.Fprintf(w, "       spm-server user reset-password <name>\n")
+	fmt.Fprintf(w, "       spm-server ntfy-test\n\n")
 	fmt.Fprintf(w, "Serves plain HTTP. A reverse proxy terminates TLS.\n")
 	fmt.Fprintf(w, "SPM_LISTEN_ADDR is the listen address (default :8080).\n")
 	fmt.Fprintf(w, "SPM_DATA_DIR is the SQLite directory (default /data).\n")
 	fmt.Fprintf(w, "SPM_LATEST_AGENT_VERSION defaults to this binary's version.\n")
-	fmt.Fprintf(w, "SPM_MIN_AGENT_VERSION is unset, so every semver is supported.\n\n")
+	fmt.Fprintf(w, "SPM_MIN_AGENT_VERSION is unset, so every semver is supported.\n")
+	fmt.Fprintf(w, "SPM_NTFY_URL is an https ntfy topic. Unset disables alerts.\n")
+	fmt.Fprintf(w, "SPM_NTFY_TOKEN is an optional bearer token and is not logged.\n")
+	fmt.Fprintf(w, "SPM_ALERT_STALE_HOURS defaults to 12. SPM_ALERT_PATCH_DAYS defaults to 7.\n\n")
 	fmt.Fprintf(w, "  spm-server --version       print the version and exit\n")
 	fmt.Fprintf(w, "  spm-server healthcheck     GET local /healthz and exit 0 on 200 ok\n")
 	fmt.Fprintf(w, "  spm-server host add <name> print a one-time host token\n")
@@ -82,6 +89,7 @@ func usage(w io.Writer) {
 	fmt.Fprintf(w, "  spm-server enroll-code     print a one-time enroll code\n")
 	fmt.Fprintf(w, "  spm-server user add        create an admin and print a reset URL\n")
 	fmt.Fprintf(w, "  spm-server user reset-password  print a one-time reset URL\n")
+	fmt.Fprintf(w, "  spm-server ntfy-test       send one test message to SPM_NTFY_URL\n")
 }
 
 func listenAddr(getenv func(string) string) string {
@@ -111,6 +119,10 @@ func serve(ctx context.Context, getenv func(string) string, addr string, stderr 
 	}
 	pol, err := server.PolicyFromEnv(getenv, buildinfo.Version)
 	if err != nil {
+		fmt.Fprintf(stderr, "spm-server: %s\n", err)
+		return 1
+	}
+	if err := alert.Start(ctx, st, getenv, stderr); err != nil {
 		fmt.Fprintf(stderr, "spm-server: %s\n", err)
 		return 1
 	}

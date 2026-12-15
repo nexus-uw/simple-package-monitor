@@ -192,7 +192,7 @@ func (u *UI) host(w http.ResponseWriter, r *http.Request) {
 		pageHost.LastReport = "never"
 	} else {
 		pageHost.LastReport = relative(now.Sub(view.LastSeen))
-		if !view.LastSeen.After(now.Add(-staleAfter)) {
+		if !view.LastSeen.After(now.Add(-store.StaleAfter)) {
 			pageHost.Stale = true
 		}
 		if view.AgentVersion != "" && u.status != nil {
