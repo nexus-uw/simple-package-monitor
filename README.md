@@ -45,10 +45,11 @@ On the agent host, as root. Use the host architecture (`amd64` or `arm64`). Push
 ```
 arch=$(dpkg --print-architecture)
 base=https://github.com/nexus-uw/simple-package-monitor/releases/download/master
-curl -fsSLO "${base}/spm-agent_master_${arch}.deb"
-curl -fsSLO "${base}/SHA256SUMS"
-grep "spm-agent_master_${arch}.deb" SHA256SUMS | sha256sum -c -
-sudo apt-get install "./spm-agent_master_${arch}.deb"
+cd /tmp
+curl -fLO "${base}/spm-agent_master_${arch}.deb"
+curl -fLO "${base}/SHA256SUMS"
+sha256sum -c --ignore-missing SHA256SUMS
+sudo apt install "/tmp/spm-agent_master_${arch}.deb"
 sudo spm-agent enroll --server https://spm.example --code CODE
 ```
 
