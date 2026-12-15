@@ -17,6 +17,45 @@ import (
 	"github.com/nexus-uw/simple-package-monitor/internal/store"
 )
 
+func TestColorScheme(t *testing.T) {
+	ts, client, st := testServer(t)
+	ctx := context.Background()
+	setup, created, err := st.EnsureSetupToken(ctx)
+	if err != nil || !created {
+		t.Fatal(err, created)
+	}
+	hash, err := auth.Hash("correct horse battery")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.AddUser(ctx, "ada", hash); err != nil {
+		t.Fatal(err)
+	}
+	reset, err := st.CreateResetToken(ctx, "ada")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.AddHost(ctx, "web1"); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{"/login", "/setup/" + setup, "/reset/" + reset} {
+		assertColorScheme(t, readAll(t, get(t, client, ts.URL+path)))
+	}
+	resp := post(t, client, ts.URL+"/login", withCSRF(t, client, ts.URL+"/login", url.Values{
+		"username": {"ada"}, "password": {"correct horse battery"},
+	}))
+	resp.Body.Close()
+	assertColorScheme(t, readAll(t, get(t, client, ts.URL+"/")))
+	assertColorScheme(t, readAll(t, get(t, client, ts.URL+"/hosts/web1")))
+}
+
+func assertColorScheme(t *testing.T, body string) {
+	t.Helper()
+	if !strings.Contains(body, "color-scheme: light dark") || !strings.Contains(body, "prefers-color-scheme: dark") {
+		t.Fatalf("missing color scheme: %s", body)
+	}
+}
+
 func TestSetupLoginLogout(t *testing.T) {
 	ts, client, st := testServer(t)
 	ctx := context.Background()

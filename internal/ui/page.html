@@ -4,13 +4,23 @@
 <meta charset="utf-8">
 <title>{{.Title}}</title>
 <style>
-body { font-family: sans-serif; max-width: 48rem; margin: 2rem auto; }
+html { color-scheme: light dark; }
+body { font-family: sans-serif; max-width: 48rem; margin: 2rem auto; background: #fff; color: #1c1c1c; }
+a { color: #0b3d91; }
 label { display: block; margin-top: 0.75rem; }
-button { margin-top: 1rem; }
+button { margin-top: 1rem; background: #f3f3f3; color: #1c1c1c; border: 1px solid #888; }
 .error { color: #8a1f1f; }
 table { border-collapse: collapse; width: 100%; }
-th, td { text-align: left; padding: 0.3rem 0.5rem; border-bottom: 1px solid #ddd; }
-.badge { font-size: 0.85em; }
+th, td { text-align: left; padding: 0.3rem 0.5rem; border-bottom: 1px solid #ccc; }
+.badge { font-size: 0.85em; background: #eee; color: #1c1c1c; padding: 0 0.3rem; }
+@media (prefers-color-scheme: dark) {
+  body { background: #141414; color: #eee; }
+  a { color: #9dc1ff; }
+  button { background: #2c2c2c; color: #eee; border-color: #777; }
+  .error { color: #ffb4b4; }
+  th, td { border-bottom-color: #555; }
+  .badge { background: #333; color: #eee; }
+}
 </style>
 </head>
 <body>
