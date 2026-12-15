@@ -40,6 +40,7 @@ func New(st *store.Store, status func(string) string) *UI {
 // Mount registers the UI routes. API routes are not registered here.
 func (u *UI) Mount(mux *http.ServeMux) {
 	mux.HandleFunc("GET /{$}", u.requireAuth(u.home))
+	mux.HandleFunc("GET /hosts/{name}", u.requireAuth(u.host))
 	mux.HandleFunc("GET /login", u.loginForm)
 	mux.HandleFunc("POST /login", u.login)
 	mux.HandleFunc("POST /logout", u.requireAuth(u.logout))
@@ -56,6 +57,7 @@ type page struct {
 	User    string
 	AskName bool
 	Rows    []Row
+	Host    HostPage
 }
 
 func (u *UI) loginForm(w http.ResponseWriter, r *http.Request) {
@@ -101,6 +103,55 @@ func (u *UI) home(w http.ResponseWriter, r *http.Request) {
 		User:  sess.Name,
 		Rows:  BuildFleet(hosts, now, u.status),
 	}, "home")
+}
+
+func (u *UI) host(w http.ResponseWriter, r *http.Request) {
+	view, err := u.st.HostViewByName(r.Context(), r.PathValue("name"))
+	if errors.Is(err, store.ErrNotFound) {
+		http.NotFound(w, r)
+		return
+	}
+	if err != nil {
+		http.Error(w, "internal error", http.StatusInternalServerError)
+		return
+	}
+	now := time.Now()
+	if u.now != nil {
+		now = u.now()
+	}
+	pageHost := HostPage{
+		Name:         view.Name,
+		DisplayName:  view.Name,
+		OS:           view.OS,
+		Arch:         view.Arch,
+		AgentVersion: view.AgentVersion,
+		Reported:     view.Reported,
+		Reboot:       view.Reboot,
+	}
+	if view.Hostname != "" {
+		pageHost.DisplayName = view.Hostname
+	}
+	if !view.Reported {
+		pageHost.LastReport = "never"
+	} else {
+		pageHost.LastReport = relative(now.Sub(view.LastSeen))
+		if !view.LastSeen.After(now.Add(-staleAfter)) {
+			pageHost.Stale = true
+		}
+		if view.AgentVersion != "" && u.status != nil {
+			pageHost.AgentStatus = u.status(view.AgentVersion)
+		}
+	}
+	for _, p := range view.Packages {
+		sec := "no"
+		if p.Security {
+			sec = "yes"
+		}
+		pageHost.Packages = append(pageHost.Packages, HostPkg{
+			Name: p.Name, Installed: p.Installed, Candidate: p.Candidate, Security: sec,
+		})
+	}
+	u.render(w, http.StatusOK, page{Title: pageHost.DisplayName, Host: pageHost}, "host")
 }
 
 func (u *UI) logout(w http.ResponseWriter, r *http.Request) {

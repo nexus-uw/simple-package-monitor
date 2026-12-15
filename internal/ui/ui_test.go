@@ -194,6 +194,81 @@ func TestFleetPageOrderAndAuth(t *testing.T) {
 	}
 }
 
+func TestHostDetailAuthAndOrder(t *testing.T) {
+	st, err := store.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { st.Close() })
+	ctx := context.Background()
+	hash, err := auth.Hash("correct horse battery")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.AddUser(ctx, "ada", hash); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.AddHost(ctx, "quiet"); err != nil {
+		t.Fatal(err)
+	}
+	token, err := st.AddHost(ctx, "web1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	host, err := st.Authenticate(ctx, token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rep := report.New("1.0.0", time.Now().UTC())
+	rep.Host.Hostname = "web1.example"
+	rep.Apt.Packages = []report.Package{
+		{Name: "bash", Arch: "amd64", Installed: "1", Candidate: "2", Origin: "Debian:12/bookworm"},
+		{Name: "zlib", Arch: "amd64", Installed: "1", Candidate: "2", Security: true, Origin: "Debian:12/bookworm-security"},
+		{Name: "apt", Arch: "amd64", Installed: "1", Candidate: "3", Security: true, Origin: "Debian:12/bookworm-security"},
+	}
+	if err := st.SaveReport(ctx, host.ID, rep, []byte(`{}`), store.Seen{Arch: "amd64"}); err != nil {
+		t.Fatal(err)
+	}
+	ts := httptest.NewTLSServer(server.New(st, server.Policy{Latest: "1.2.0"}, io.Discard))
+	t.Cleanup(ts.Close)
+	jar, err := cookiejar.New(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := ts.Client()
+	client.Jar = jar
+	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+
+	resp := get(t, client, ts.URL+"/hosts/web1")
+	if resp.StatusCode != http.StatusSeeOther || resp.Header.Get("Location") != "/login" {
+		t.Fatalf("redirect %d %s", resp.StatusCode, resp.Header.Get("Location"))
+	}
+	resp.Body.Close()
+
+	resp = post(t, client, ts.URL+"/login", url.Values{"username": {"ada"}, "password": {"correct horse battery"}})
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusSeeOther {
+		t.Fatalf("login %d", resp.StatusCode)
+	}
+	missing := get(t, client, ts.URL+"/hosts/nope")
+	if missing.StatusCode != http.StatusNotFound {
+		t.Fatalf("missing %d", missing.StatusCode)
+	}
+	missing.Body.Close()
+
+	page := readAll(t, get(t, client, ts.URL+"/hosts/web1"))
+	apt := strings.Index(page, ">apt<")
+	zlib := strings.Index(page, ">zlib<")
+	bash := strings.Index(page, ">bash<")
+	if apt < 0 || zlib < apt || bash < zlib || !strings.Contains(page, "outdated") || !strings.Contains(page, `href="/"`) {
+		t.Fatalf("apt=%d zlib=%d bash=%d\n%s", apt, zlib, bash, page)
+	}
+	quiet := readAll(t, get(t, client, ts.URL+"/hosts/quiet"))
+	if !strings.Contains(quiet, "has not reported yet") {
+		t.Fatalf("quiet %s", quiet)
+	}
+}
+
 func testServer(t *testing.T) (*httptest.Server, *http.Client, *store.Store) {
 	t.Helper()
 	st, err := store.Open(t.TempDir())

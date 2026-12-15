@@ -57,6 +57,32 @@ th, td { text-align: left; padding: 0.3rem 0.5rem; border-bottom: 1px solid #ddd
 {{template "shell-end" .}}
 {{end}}
 
+{{define "host"}}
+{{template "shell-start" .}}
+<p><a href="/">Fleet</a></p>
+{{if not .Host.Reported}}
+<p>{{.Host.DisplayName}} has not reported yet.</p>
+{{else}}
+<p>{{.Host.OS}} {{.Host.Arch}}</p>
+<p>Agent {{.Host.AgentVersion}}{{if .Host.AgentStatus}} <span class="badge">{{.Host.AgentStatus}}</span>{{end}}</p>
+<p>Last report {{.Host.LastReport}}{{if .Host.Stale}} stale{{end}}</p>
+<p>Reboot {{if .Host.Reboot}}yes{{else}}no{{end}}</p>
+<table>
+<tr><th>Package</th><th>Version</th><th>Security</th></tr>
+{{range .Host.Packages}}
+<tr>
+<td>{{.Name}}</td>
+<td>{{.Installed}} -&gt; {{.Candidate}}</td>
+<td>{{.Security}}</td>
+</tr>
+{{else}}
+<tr><td colspan="3">No pending packages.</td></tr>
+{{end}}
+</table>
+{{end}}
+{{template "shell-end" .}}
+{{end}}
+
 {{define "password"}}
 {{template "shell-start" .}}
 <form method="post">
