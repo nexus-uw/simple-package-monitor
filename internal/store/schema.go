@@ -80,4 +80,5 @@ CREATE TABLE sessions (
 	created_at INTEGER NOT NULL
 );
 `,
+	`ALTER TABLE sessions ADD COLUMN csrf TEXT NOT NULL DEFAULT '';`,
 }
