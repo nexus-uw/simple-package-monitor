@@ -60,3 +60,55 @@ func TestHostViewPackagesAndRevoked(t *testing.T) {
 		t.Fatalf("missing: %v", err)
 	}
 }
+
+func TestRevokeAndReenroll(t *testing.T) {
+	ctx := context.Background()
+	st := openStore(t)
+	old, err := st.AddHost(ctx, "web1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.RevokeHost(ctx, "web1"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.Authenticate(ctx, old); err != ErrNotFound {
+		t.Fatalf("old token %v", err)
+	}
+	if _, err := st.HostViewByName(ctx, "web1"); err != ErrNotFound {
+		t.Fatalf("view %v", err)
+	}
+	fleet, err := st.ListFleet(ctx)
+	if err != nil || len(fleet) != 0 {
+		t.Fatalf("fleet %+v %v", fleet, err)
+	}
+	if err := st.RevokeHost(ctx, "web1"); err != ErrNotFound {
+		t.Fatalf("again %v", err)
+	}
+	if err := st.RevokeHost(ctx, "missing"); err != ErrNotFound {
+		t.Fatalf("missing %v", err)
+	}
+	fresh, err := st.AddHost(ctx, "web1")
+	if err != nil || fresh == old {
+		t.Fatalf("re-add %q %v", fresh, err)
+	}
+	if host, err := st.Authenticate(ctx, fresh); err != nil || host.Name != "web1" {
+		t.Fatalf("new token %+v %v", host, err)
+	}
+	if _, err := st.AddHost(ctx, "web1"); err != ErrExists {
+		t.Fatalf("active duplicate %v", err)
+	}
+	if err := st.RevokeHost(ctx, "web1"); err != nil {
+		t.Fatal(err)
+	}
+	code, err := st.CreateEnrollCode(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	enrolled, err := st.Enroll(ctx, "web1", code)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.Authenticate(ctx, enrolled); err != nil {
+		t.Fatal(err)
+	}
+}

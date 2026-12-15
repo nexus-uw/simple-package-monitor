@@ -65,6 +65,7 @@ func run(args []string, getenv func(string) string, stdout, stderr io.Writer, ct
 func usage(w io.Writer) {
 	fmt.Fprintf(w, "Usage: spm-server [--version|healthcheck]\n")
 	fmt.Fprintf(w, "       spm-server host add <name>\n")
+	fmt.Fprintf(w, "       spm-server host revoke <name>\n")
 	fmt.Fprintf(w, "       spm-server host list\n")
 	fmt.Fprintf(w, "       spm-server enroll-code\n")
 	fmt.Fprintf(w, "       spm-server user add <name>\n")
@@ -77,6 +78,7 @@ func usage(w io.Writer) {
 	fmt.Fprintf(w, "  spm-server --version       print the version and exit\n")
 	fmt.Fprintf(w, "  spm-server healthcheck     GET local /healthz and exit 0 on 200 ok\n")
 	fmt.Fprintf(w, "  spm-server host add <name> print a one-time host token\n")
+	fmt.Fprintf(w, "  spm-server host revoke <name>  revoke that host's token\n")
 	fmt.Fprintf(w, "  spm-server enroll-code     print a one-time enroll code\n")
 	fmt.Fprintf(w, "  spm-server user add        create an admin and print a reset URL\n")
 	fmt.Fprintf(w, "  spm-server user reset-password  print a one-time reset URL\n")
