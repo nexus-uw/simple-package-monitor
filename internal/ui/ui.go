@@ -5,8 +5,11 @@ import (
 	"context"
 	"embed"
 	"errors"
+	"fmt"
 	"html/template"
+	"io"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/nexus-uw/simple-package-monitor/internal/auth"
@@ -23,18 +26,26 @@ type UI struct {
 	st     *store.Store
 	tmpl   *template.Template
 	status func(string) string
+	log    io.Writer
 	now    func() time.Time
+	locks  *gate
 }
 
 // New parses templates. Session cookies are always Secure.
 // status returns "", "outdated", or "unsupported" for an agent version.
-func New(st *store.Store, status func(string) string) *UI {
-	return &UI{
+func New(st *store.Store, status func(string) string, log io.Writer) *UI {
+	if log == nil {
+		log = io.Discard
+	}
+	u := &UI{
 		st:     st,
 		tmpl:   template.Must(template.ParseFS(files, "page.html")),
 		status: status,
+		log:    log,
 		now:    time.Now,
 	}
+	u.locks = newGate(func() time.Time { return u.now() })
+	return u
 }
 
 // Mount registers the UI routes. API routes are not registered here.
@@ -79,12 +90,35 @@ func (u *UI) login(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	id, err := u.st.Login(r.Context(), r.Form.Get("username"), r.Form.Get("password"))
+	name := strings.TrimSpace(r.Form.Get("username"))
+	ip := clientIP(r)
+	cleared, err := u.st.LoginCleared(r.Context(), name)
 	if err != nil {
-		tok, _ := u.issueCSRF(w)
-		u.render(w, http.StatusUnauthorized, page{Title: "Log in", CSRF: tok, Error: "Invalid username or password."}, "login")
+		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
 	}
+	u.locks.noteClear(name, cleared)
+	if u.locks.blocked(u.locks.users, name) || u.locks.blocked(u.locks.ips, ip) {
+		u.badLogin(w)
+		return
+	}
+	id, err := u.st.Login(r.Context(), name, r.Form.Get("password"))
+	if err != nil {
+		if !errors.Is(err, store.ErrBadPassword) {
+			http.Error(w, "internal error", http.StatusInternalServerError)
+			return
+		}
+		if u.locks.fail(u.locks.users, name, userFailLimit) {
+			fmt.Fprintf(u.log, "spm-server: login locked for %s\n", oneLine(name))
+		}
+		if u.locks.fail(u.locks.ips, ip, ipFailLimit) {
+			fmt.Fprintf(u.log, "spm-server: login locked for client %s\n", oneLine(ip))
+		}
+		u.badLogin(w)
+		return
+	}
+	u.locks.reset(u.locks.users, name)
+	u.locks.reset(u.locks.ips, ip)
 	cookie, _, err := u.st.CreateSession(r.Context(), id)
 	if err != nil {
 		http.Error(w, "internal error", http.StatusInternalServerError)
@@ -92,6 +126,20 @@ func (u *UI) login(w http.ResponseWriter, r *http.Request) {
 	}
 	u.setCookie(w, sessionCookie, cookie, int(store.SessionTTL.Seconds()))
 	http.Redirect(w, r, "/", http.StatusSeeOther)
+}
+
+func (u *UI) badLogin(w http.ResponseWriter) {
+	tok, _ := u.issueCSRF(w)
+	u.render(w, http.StatusUnauthorized, page{Title: "Log in", CSRF: tok, Error: "Invalid username or password."}, "login")
+}
+
+func oneLine(s string) string {
+	s = strings.ReplaceAll(s, "\n", "")
+	s = strings.ReplaceAll(s, "\r", "")
+	if s == "" {
+		return "-"
+	}
+	return s
 }
 
 func (u *UI) home(w http.ResponseWriter, r *http.Request) {

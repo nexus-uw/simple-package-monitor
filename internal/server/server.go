@@ -42,7 +42,7 @@ func New(st *store.Store, pol Policy, log io.Writer) http.Handler {
 			return ""
 		}
 		return label
-	}).Mount(mux)
+	}, log).Mount(mux)
 	return mux
 }
 

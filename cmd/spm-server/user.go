@@ -63,6 +63,18 @@ func userReset(name string, getenv func(string) string, stdout, stderr io.Writer
 		return code
 	}
 	defer st.Close()
+	if !store.ValidName(name) {
+		fmt.Fprintf(stderr, "spm-server: invalid user name %q\n", name)
+		return 1
+	}
+	if err := st.ClearLoginLock(ctx, name); err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			fmt.Fprintf(stderr, "spm-server: user %q not found\n", name)
+			return 1
+		}
+		fmt.Fprintf(stderr, "spm-server: %s\n", err)
+		return 1
+	}
 	token, err := st.CreateResetToken(ctx, name)
 	if err != nil {
 		if errors.Is(err, store.ErrNotFound) {
