@@ -235,6 +235,39 @@ func TestHostRevokeCLI(t *testing.T) {
 	}
 }
 
+func TestNtfyURLRejectedAtStartup(t *testing.T) {
+	getenv := func(k string) string {
+		switch k {
+		case "SPM_DATA_DIR":
+			return t.TempDir()
+		case "SPM_NTFY_URL":
+			return "http://ntfy.example/spm"
+		case "SPM_NTFY_TOKEN":
+			return "secret-token"
+		default:
+			return ""
+		}
+	}
+	var out, errBuf bytes.Buffer
+	if code := run(nil, getenv, &out, &errBuf, context.Background()); code == 0 {
+		t.Fatal("http ntfy URL should fail startup")
+	}
+	if strings.Contains(errBuf.String(), "secret-token") || !strings.Contains(errBuf.String(), "https") {
+		t.Fatalf("stderr %s", errBuf.String())
+	}
+	out.Reset()
+	errBuf.Reset()
+	getenv = func(k string) string {
+		if k == "SPM_DATA_DIR" {
+			return t.TempDir()
+		}
+		return ""
+	}
+	if code := run([]string{"ntfy-test"}, getenv, &out, &errBuf, context.Background()); code == 0 || !strings.Contains(errBuf.String(), "SPM_NTFY_URL") {
+		t.Fatalf("ntfy-test %d %s", code, errBuf.String())
+	}
+}
+
 func TestVersion(t *testing.T) {
 	var out, errBuf bytes.Buffer
 	if code := run([]string{"--version"}, func(string) string { return "" }, &out, &errBuf, context.Background()); code != 0 {
