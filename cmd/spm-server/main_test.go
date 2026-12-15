@@ -286,6 +286,15 @@ func TestUserCLIPrintsResetURLOnce(t *testing.T) {
 	if reset == url || !strings.HasPrefix(reset, "https://spm.example/reset/") || tokenOnStream(errBuf.String(), strings.TrimPrefix(reset, "https://spm.example/reset/")) {
 		t.Fatalf("reset stdout %q stderr %q", out.String(), errBuf.String())
 	}
+	st, err := store.Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	cleared, err := st.LoginCleared(context.Background(), "ada")
+	if err != nil || cleared.IsZero() {
+		t.Fatalf("login lock clear %v %v", cleared, err)
+	}
 }
 
 func TestStartupLogsSetupURL(t *testing.T) {

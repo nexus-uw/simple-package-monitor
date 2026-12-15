@@ -202,6 +202,39 @@ func (s *Store) Login(ctx context.Context, name, password string) (int64, error)
 	return id, nil
 }
 
+// ClearLoginLock marks the username's in-memory login lock as stale.
+// The running server drops that lock on the next attempt. Counters themselves
+// stay in the server process.
+func (s *Store) ClearLoginLock(ctx context.Context, name string) error {
+	name = strings.TrimSpace(name)
+	res, err := s.db.ExecContext(ctx, `UPDATE users SET login_clear = ? WHERE name = ?`, time.Now().UTC().UnixMilli(), name)
+	if err != nil {
+		return err
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if n != 1 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+// LoginCleared is when ClearLoginLock last ran for name. The zero time means never.
+func (s *Store) LoginCleared(ctx context.Context, name string) (time.Time, error) {
+	name = strings.TrimSpace(name)
+	var ms int64
+	err := s.db.QueryRowContext(ctx, `SELECT login_clear FROM users WHERE name = ?`, name).Scan(&ms)
+	if errors.Is(err, sql.ErrNoRows) || (err == nil && ms == 0) {
+		return time.Time{}, nil
+	}
+	if err != nil {
+		return time.Time{}, err
+	}
+	return time.UnixMilli(ms).UTC(), nil
+}
+
 // Session is an authenticated UI session. CSRF is the form token, not the cookie.
 type Session struct {
 	UserID int64

@@ -81,4 +81,5 @@ CREATE TABLE sessions (
 );
 `,
 	`ALTER TABLE sessions ADD COLUMN csrf TEXT NOT NULL DEFAULT '';`,
+	`ALTER TABLE users ADD COLUMN login_clear INTEGER NOT NULL DEFAULT 0;`,
 }

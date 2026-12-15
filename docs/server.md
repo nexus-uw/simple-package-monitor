@@ -41,7 +41,7 @@ spm-server user add ada
 spm-server user reset-password ada
 ```
 
-Each command prints a one-time `/reset/<token>` URL. Open that path, or the startup `/setup/<token>` path, to set a password. Then use `/login`. The session cookie is always `HttpOnly`, `SameSite=Strict`, and `Secure`. UI form posts send a CSRF token; `/api/v1/report` and `/api/v1/enroll` stay on bearer tokens. Login lockout is deferred.
+Each command prints a one-time `/reset/<token>` URL. Open that path, or the startup `/setup/<token>` path, to set a password. Then use `/login`. The session cookie is always `HttpOnly`, `SameSite=Strict`, and `Secure`. UI form posts send a CSRF token; `/api/v1/report` and `/api/v1/enroll` stay on bearer tokens. Five failed logins in 15 minutes lock that username for 15 minutes, and 30 failures from one client address do the same. Both counters are in memory for this process. The login page still says `Invalid username or password.` `spm-server user reset-password` clears that user's lock.
 
 ## Deferred
 
