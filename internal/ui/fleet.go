@@ -10,6 +10,29 @@ import (
 // staleAfter is twice the agent's 6h timer.
 const staleAfter = 12 * time.Hour
 
+// HostPage is the per-host report.
+type HostPage struct {
+	Name         string
+	DisplayName  string
+	OS           string
+	Arch         string
+	AgentVersion string
+	AgentStatus  string
+	LastReport   string
+	Stale        bool
+	Reported     bool
+	Reboot       bool
+	Packages     []HostPkg
+}
+
+// HostPkg is one pending package on the host page.
+type HostPkg struct {
+	Name      string
+	Installed string
+	Candidate string
+	Security  string
+}
+
 // Row is one host on the fleet page.
 type Row struct {
 	Name         string
