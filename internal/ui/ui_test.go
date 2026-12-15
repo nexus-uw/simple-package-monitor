@@ -233,6 +233,85 @@ func TestFleetPageOrderAndAuth(t *testing.T) {
 	}
 }
 
+func TestRevokeHost(t *testing.T) {
+	ts, client, st := testServer(t)
+	ctx := context.Background()
+	hash, err := auth.Hash("correct horse battery")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.AddUser(ctx, "ada", hash); err != nil {
+		t.Fatal(err)
+	}
+	token, err := st.AddHost(ctx, "web1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp := post(t, client, ts.URL+"/login", withCSRF(t, client, ts.URL+"/login", url.Values{
+		"username": {"ada"}, "password": {"correct horse battery"},
+	}))
+	resp.Body.Close()
+	page := readAll(t, get(t, client, ts.URL+"/hosts/web1"))
+	if !strings.Contains(page, "Revoke host") || !strings.Contains(page, `name="confirm"`) {
+		t.Fatalf("form %s", page)
+	}
+	csrf := csrfFrom(t, page)
+	revokeURL := ts.URL + "/hosts/web1/revoke"
+	missingTok := post(t, client, revokeURL, url.Values{"confirm": {"yes"}})
+	if missingTok.StatusCode != http.StatusForbidden {
+		t.Fatalf("missing csrf %d", missingTok.StatusCode)
+	}
+	missingTok.Body.Close()
+	wrong := post(t, client, revokeURL, url.Values{"csrf": {"not-the-token"}, "confirm": {"yes"}})
+	if wrong.StatusCode != http.StatusForbidden {
+		t.Fatalf("wrong csrf %d", wrong.StatusCode)
+	}
+	wrong.Body.Close()
+	noConfirm := post(t, client, revokeURL, url.Values{"csrf": {csrf}})
+	if noConfirm.StatusCode != http.StatusBadRequest {
+		t.Fatalf("confirm %d", noConfirm.StatusCode)
+	}
+	noConfirm.Body.Close()
+	unknown := post(t, client, ts.URL+"/hosts/missing/revoke", url.Values{"csrf": {csrf}, "confirm": {"yes"}})
+	if unknown.StatusCode != http.StatusNotFound {
+		t.Fatalf("unknown %d", unknown.StatusCode)
+	}
+	unknown.Body.Close()
+	ok := post(t, client, revokeURL, url.Values{"csrf": {csrf}, "confirm": {"yes"}})
+	if ok.StatusCode != http.StatusSeeOther || ok.Header.Get("Location") != "/" {
+		t.Fatalf("revoke %d %s", ok.StatusCode, ok.Header.Get("Location"))
+	}
+	ok.Body.Close()
+	fleet := readAll(t, get(t, client, ts.URL+"/"))
+	if strings.Contains(fleet, "web1") {
+		t.Fatalf("still on fleet %s", fleet)
+	}
+	gone := get(t, client, ts.URL+"/hosts/web1")
+	if gone.StatusCode != http.StatusNotFound {
+		t.Fatalf("host page %d", gone.StatusCode)
+	}
+	gone.Body.Close()
+	again := post(t, client, revokeURL, url.Values{"csrf": {csrf}, "confirm": {"yes"}})
+	if again.StatusCode != http.StatusNotFound {
+		t.Fatalf("second revoke %d", again.StatusCode)
+	}
+	again.Body.Close()
+	req, err := http.NewRequest(http.MethodPost, ts.URL+"/api/v1/report", strings.NewReader(`{}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set("Content-Type", "application/json")
+	reportResp, err := client.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reportResp.Body.Close()
+	if reportResp.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("report %d", reportResp.StatusCode)
+	}
+}
+
 func TestHostDetailAuthAndOrder(t *testing.T) {
 	st, err := store.Open(t.TempDir())
 	if err != nil {

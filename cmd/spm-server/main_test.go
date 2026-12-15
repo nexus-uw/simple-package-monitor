@@ -191,6 +191,50 @@ func TestServeShutsDownWhenContextEnds(t *testing.T) {
 	}
 }
 
+func TestHostRevokeCLI(t *testing.T) {
+	dir := t.TempDir()
+	getenv := func(k string) string {
+		if k == "SPM_DATA_DIR" {
+			return dir
+		}
+		return ""
+	}
+	var out, errBuf bytes.Buffer
+	if code := run([]string{"host", "add", "web1"}, getenv, &out, &errBuf, context.Background()); code != 0 {
+		t.Fatalf("add %d %s", code, errBuf.String())
+	}
+	token := strings.TrimSpace(out.String())
+	out.Reset()
+	errBuf.Reset()
+	if code := run([]string{"host", "revoke", "web1"}, getenv, &out, &errBuf, context.Background()); code != 0 {
+		t.Fatalf("revoke %d %s", code, errBuf.String())
+	}
+	if !strings.Contains(errBuf.String(), "revoked web1") || out.Len() != 0 {
+		t.Fatalf("stdout %q stderr %q", out.String(), errBuf.String())
+	}
+	st, err := store.Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	if _, err := st.Authenticate(context.Background(), token); err != store.ErrNotFound {
+		t.Fatalf("token after revoke %v", err)
+	}
+	out.Reset()
+	errBuf.Reset()
+	if code := run([]string{"host", "revoke", "web1"}, getenv, &out, &errBuf, context.Background()); code == 0 {
+		t.Fatal("second revoke should fail")
+	}
+	out.Reset()
+	errBuf.Reset()
+	if code := run([]string{"host", "add", "web1"}, getenv, &out, &errBuf, context.Background()); code != 0 {
+		t.Fatalf("re-add %d %s", code, errBuf.String())
+	}
+	if strings.TrimSpace(out.String()) == "" || strings.TrimSpace(out.String()) == token {
+		t.Fatalf("new token %q", out.String())
+	}
+}
+
 func TestVersion(t *testing.T) {
 	var out, errBuf bytes.Buffer
 	if code := run([]string{"--version"}, func(string) string { return "" }, &out, &errBuf, context.Background()); code != 0 {

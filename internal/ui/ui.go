@@ -52,6 +52,7 @@ func New(st *store.Store, status func(string) string, log io.Writer) *UI {
 func (u *UI) Mount(mux *http.ServeMux) {
 	mux.HandleFunc("GET /{$}", u.requireAuth(u.home))
 	mux.HandleFunc("GET /hosts/{name}", u.requireAuth(u.host))
+	mux.HandleFunc("POST /hosts/{name}/revoke", u.requireAuth(u.csrfSession(u.revoke)))
 	mux.HandleFunc("GET /login", u.loginForm)
 	mux.HandleFunc("POST /login", u.csrfAnon(u.login))
 	mux.HandleFunc("POST /logout", u.requireAuth(u.csrfSession(u.logout)))
@@ -207,7 +208,28 @@ func (u *UI) host(w http.ResponseWriter, r *http.Request) {
 			Name: p.Name, Installed: p.Installed, Candidate: p.Candidate, Security: sec,
 		})
 	}
-	u.render(w, http.StatusOK, page{Title: pageHost.DisplayName, Host: pageHost}, "host")
+	u.render(w, http.StatusOK, page{
+		Title: pageHost.DisplayName,
+		CSRF:  sessionFrom(r.Context()).CSRF,
+		Host:  pageHost,
+	}, "host")
+}
+
+func (u *UI) revoke(w http.ResponseWriter, r *http.Request) {
+	if r.Form.Get("confirm") != "yes" {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
+	}
+	err := u.st.RevokeHost(r.Context(), r.PathValue("name"))
+	if errors.Is(err, store.ErrNotFound) {
+		http.NotFound(w, r)
+		return
+	}
+	if err != nil {
+		http.Error(w, "internal error", http.StatusInternalServerError)
+		return
+	}
+	http.Redirect(w, r, "/", http.StatusSeeOther)
 }
 
 func (u *UI) logout(w http.ResponseWriter, r *http.Request) {

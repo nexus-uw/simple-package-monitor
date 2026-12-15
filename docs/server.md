@@ -8,7 +8,7 @@
 spm-server host add web1
 ```
 
-Prints a bearer token once. Only the SHA-256 hash is stored. Put the token in the agent's `token=` line. `spm-server host list` prints names, last seen, agent version, and the OS and arch from the User-Agent. It does not print tokens.
+Prints a bearer token once. Only the SHA-256 hash is stored. Put the token in the agent's `token=` line. `spm-server host revoke web1` sets `revoked_at` on that host's tokens. The host leaves the fleet until `host add` or enroll uses the name again, which issues a new token on the same row. `spm-server host list` prints names, last seen, agent version, and the OS and arch from the User-Agent. It does not print tokens.
 
 `spm-server enroll-code` prints a code that works once and expires after 15 minutes. On the agent host, `spm-agent enroll --server https://<host> --code <code>` exchanges it and writes the host token. The response of `POST /api/v1/enroll` is `201` and `{"name","token"}`.
 
@@ -45,4 +45,4 @@ Each command prints a one-time `/reset/<token>` URL. Open that path, or the star
 
 ## Deferred
 
-Host removal, token rotation, the agent `enroll` subcommand, ingest of anything but schema v1, and the fleet and host pages.
+Token rotation, the agent `enroll` subcommand, ingest of anything but schema v1, and the fleet and host pages.

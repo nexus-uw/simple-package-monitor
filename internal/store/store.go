@@ -145,24 +145,41 @@ func (s *Store) AddHost(ctx context.Context, name string) (string, error) {
 		return "", err
 	}
 	defer tx.Rollback()
-	res, err := tx.ExecContext(ctx, `INSERT INTO hosts(name, created_at) VALUES (?, ?)`, name, now)
-	if err != nil {
-		if isUnique(err) {
-			return "", ErrExists
-		}
-		return "", err
-	}
-	id, err := res.LastInsertId()
-	if err != nil {
-		return "", err
-	}
-	if _, err := tx.ExecContext(ctx, `INSERT INTO host_tokens(host_id, token_hash, created_at) VALUES (?, ?, ?)`, id, hash, now); err != nil {
+	if err := putHost(ctx, tx, name, hash, now); err != nil {
 		return "", err
 	}
 	if err := tx.Commit(); err != nil {
 		return "", err
 	}
 	return token, nil
+}
+
+// RevokeHost marks every active token for name revoked.
+// An unknown or already-revoked name returns ErrNotFound.
+func (s *Store) RevokeHost(ctx context.Context, name string) error {
+	if !ValidName(name) {
+		return ErrNotFound
+	}
+	now := time.Now().UTC().UnixMilli()
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	res, err := tx.ExecContext(ctx, `
+		UPDATE host_tokens SET revoked_at = ?
+		WHERE revoked_at IS NULL AND host_id = (SELECT id FROM hosts WHERE name = ?)`, now, name)
+	if err != nil {
+		return err
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		return ErrNotFound
+	}
+	return tx.Commit()
 }
 
 // CreateEnrollCode returns a one-time code that Enroll will exchange for a host token.
@@ -213,18 +230,7 @@ func (s *Store) Enroll(ctx context.Context, name, code string) (string, error) {
 	if n != 1 {
 		return "", ErrBadCode
 	}
-	hostRes, err := tx.ExecContext(ctx, `INSERT INTO hosts(name, created_at) VALUES (?, ?)`, name, now)
-	if err != nil {
-		if isUnique(err) {
-			return "", ErrExists
-		}
-		return "", err
-	}
-	id, err := hostRes.LastInsertId()
-	if err != nil {
-		return "", err
-	}
-	if _, err := tx.ExecContext(ctx, `INSERT INTO host_tokens(host_id, token_hash, created_at) VALUES (?, ?, ?)`, id, tokenHash, now); err != nil {
+	if err := putHost(ctx, tx, name, tokenHash, now); err != nil {
 		return "", err
 	}
 	if err := tx.Commit(); err != nil {
@@ -450,6 +456,36 @@ func newSecret(n int, enc interface{ EncodeToString([]byte) string }) (plain, ha
 func hashSecret(s string) string {
 	sum := sha256.Sum256([]byte(s))
 	return hex.EncodeToString(sum[:])
+}
+
+// putHost inserts the host, or a new token when that name's tokens are all revoked.
+func putHost(ctx context.Context, tx *sql.Tx, name, tokenHash string, now int64) error {
+	res, err := tx.ExecContext(ctx, `INSERT INTO hosts(name, created_at) VALUES (?, ?)`, name, now)
+	if err != nil {
+		if !isUnique(err) {
+			return err
+		}
+		var id int64
+		if err := tx.QueryRowContext(ctx, `SELECT id FROM hosts WHERE name = ?`, name).Scan(&id); err != nil {
+			return err
+		}
+		var active int
+		if err := tx.QueryRowContext(ctx, `
+			SELECT COUNT(*) FROM host_tokens WHERE host_id = ? AND revoked_at IS NULL`, id).Scan(&active); err != nil {
+			return err
+		}
+		if active > 0 {
+			return ErrExists
+		}
+		_, err = tx.ExecContext(ctx, `INSERT INTO host_tokens(host_id, token_hash, created_at) VALUES (?, ?, ?)`, id, tokenHash, now)
+		return err
+	}
+	id, err := res.LastInsertId()
+	if err != nil {
+		return err
+	}
+	_, err = tx.ExecContext(ctx, `INSERT INTO host_tokens(host_id, token_hash, created_at) VALUES (?, ?, ?)`, id, tokenHash, now)
+	return err
 }
 
 func isUnique(err error) bool {
