@@ -34,6 +34,8 @@ On the server:
 
 ```
 spm-server enroll-code
+# or for docker compose
+docker compose exec spm /spm-server enroll-code
 ```
 
 Prints a one-time code. It expires in 15 minutes.
@@ -69,7 +71,7 @@ docker build --build-arg VERSION="$(sh scripts/version.sh)" -t spm-server .
 docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges:true -p 127.0.0.1:8080:8080 -v spm-data:/data spm-server
 ```
 
-`GET /healthz` returns `200` and `ok` when SQLite answers, and `503` when it does not. The image `HEALTHCHECK` runs `spm-server healthcheck` (no curl in the image). The database file is `/data/spm.db` (uid 65532); for a bind mount, `chown 65532:65532` that directory.
+`GET /healthz` returns `200` and `ok` when SQLite answers, and `503` when it does not. The image `HEALTHCHECK` runs `spm-server healthcheck` (no curl in the image). The database file is `/data/spm.db` (uid 65532); **for a bind mount, `chown 65532:65532` that directory**.
 
 ```
 docker run --rm -e SPM_DATA_DIR=/data -v spm-data:/data spm-server host add web1
