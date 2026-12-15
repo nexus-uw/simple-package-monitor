@@ -41,7 +41,7 @@ spm-server user add ada
 spm-server user reset-password ada
 ```
 
-Each command prints a one-time `/reset/<token>` URL. Open that path, or the startup `/setup/<token>` path, to set a password. Then use `/login`. The session cookie is always `HttpOnly`, `SameSite=Strict`, and `Secure`. `/api/v1/report` and `/api/v1/enroll` stay on bearer tokens. CSRF checks and login lockout are deferred.
+Each command prints a one-time `/reset/<token>` URL. Open that path, or the startup `/setup/<token>` path, to set a password. Then use `/login`. The session cookie is always `HttpOnly`, `SameSite=Strict`, and `Secure`. UI form posts send a CSRF token; `/api/v1/report` and `/api/v1/enroll` stay on bearer tokens. Login lockout is deferred.
 
 ## Deferred
 

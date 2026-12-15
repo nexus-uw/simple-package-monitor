@@ -202,27 +202,32 @@ func (s *Store) Login(ctx context.Context, name, password string) (int64, error)
 	return id, nil
 }
 
-// Session is an authenticated UI session.
+// Session is an authenticated UI session. CSRF is the form token, not the cookie.
 type Session struct {
 	UserID int64
 	Name   string
+	CSRF   string
 }
 
-// CreateSession stores a hashed session cookie and returns the cookie value.
-func (s *Store) CreateSession(ctx context.Context, userID int64) (string, error) {
-	cookie, err := randomToken()
+// CreateSession stores a hashed session cookie and returns the cookie value and CSRF token.
+func (s *Store) CreateSession(ctx context.Context, userID int64) (cookie, csrf string, err error) {
+	cookie, err = randomToken()
 	if err != nil {
-		return "", err
+		return "", "", err
+	}
+	csrf, err = randomToken()
+	if err != nil {
+		return "", "", err
 	}
 	now := time.Now().UTC()
 	_, err = s.db.ExecContext(ctx, `
-		INSERT INTO sessions(token_hash, user_id, expires_at, created_at)
-		VALUES (?, ?, ?, ?)`,
-		hashSecret(cookie), userID, now.Add(SessionTTL).UnixMilli(), now.UnixMilli())
+		INSERT INTO sessions(token_hash, user_id, csrf, expires_at, created_at)
+		VALUES (?, ?, ?, ?, ?)`,
+		hashSecret(cookie), userID, csrf, now.Add(SessionTTL).UnixMilli(), now.UnixMilli())
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
-	return cookie, nil
+	return cookie, csrf, nil
 }
 
 // LookupSession returns the session for a cookie value.
@@ -234,9 +239,9 @@ func (s *Store) LookupSession(ctx context.Context, cookie string) (Session, erro
 	var sess Session
 	var exp int64
 	err := s.db.QueryRowContext(ctx, `
-		SELECT s.user_id, u.name, s.expires_at
+		SELECT s.user_id, u.name, s.csrf, s.expires_at
 		FROM sessions s JOIN users u ON u.id = s.user_id
-		WHERE s.token_hash = ?`, hashSecret(cookie)).Scan(&sess.UserID, &sess.Name, &exp)
+		WHERE s.token_hash = ?`, hashSecret(cookie)).Scan(&sess.UserID, &sess.Name, &sess.CSRF, &exp)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Session{}, ErrNotFound
 	}

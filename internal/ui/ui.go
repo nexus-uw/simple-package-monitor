@@ -42,12 +42,12 @@ func (u *UI) Mount(mux *http.ServeMux) {
 	mux.HandleFunc("GET /{$}", u.requireAuth(u.home))
 	mux.HandleFunc("GET /hosts/{name}", u.requireAuth(u.host))
 	mux.HandleFunc("GET /login", u.loginForm)
-	mux.HandleFunc("POST /login", u.login)
-	mux.HandleFunc("POST /logout", u.requireAuth(u.logout))
+	mux.HandleFunc("POST /login", u.csrfAnon(u.login))
+	mux.HandleFunc("POST /logout", u.requireAuth(u.csrfSession(u.logout)))
 	mux.HandleFunc("GET /setup/{token}", u.setupForm)
-	mux.HandleFunc("POST /setup/{token}", u.setup)
+	mux.HandleFunc("POST /setup/{token}", u.csrfAnon(u.setup))
 	mux.HandleFunc("GET /reset/{token}", u.resetForm)
-	mux.HandleFunc("POST /reset/{token}", u.reset)
+	mux.HandleFunc("POST /reset/{token}", u.csrfAnon(u.reset))
 }
 
 type page struct {
@@ -56,6 +56,7 @@ type page struct {
 	Error   string
 	User    string
 	AskName bool
+	CSRF    string
 	Rows    []Row
 	Host    HostPage
 }
@@ -65,7 +66,12 @@ func (u *UI) loginForm(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/", http.StatusSeeOther)
 		return
 	}
-	u.render(w, http.StatusOK, page{Title: "Log in"}, "login")
+	tok, err := u.issueCSRF(w)
+	if err != nil {
+		http.Error(w, "internal error", http.StatusInternalServerError)
+		return
+	}
+	u.render(w, http.StatusOK, page{Title: "Log in", CSRF: tok}, "login")
 }
 
 func (u *UI) login(w http.ResponseWriter, r *http.Request) {
@@ -75,10 +81,11 @@ func (u *UI) login(w http.ResponseWriter, r *http.Request) {
 	}
 	id, err := u.st.Login(r.Context(), r.Form.Get("username"), r.Form.Get("password"))
 	if err != nil {
-		u.render(w, http.StatusUnauthorized, page{Title: "Log in", Error: "Invalid username or password."}, "login")
+		tok, _ := u.issueCSRF(w)
+		u.render(w, http.StatusUnauthorized, page{Title: "Log in", CSRF: tok, Error: "Invalid username or password."}, "login")
 		return
 	}
-	cookie, err := u.st.CreateSession(r.Context(), id)
+	cookie, _, err := u.st.CreateSession(r.Context(), id)
 	if err != nil {
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
@@ -101,6 +108,7 @@ func (u *UI) home(w http.ResponseWriter, r *http.Request) {
 	u.render(w, http.StatusOK, page{
 		Title: "Fleet",
 		User:  sess.Name,
+		CSRF:  sess.CSRF,
 		Rows:  BuildFleet(hosts, now, u.status),
 	}, "home")
 }
@@ -171,7 +179,12 @@ func (u *UI) resetForm(w http.ResponseWriter, r *http.Request) {
 }
 
 func (u *UI) passwordForm(w http.ResponseWriter, r *http.Request, title string, askName bool) {
-	u.render(w, http.StatusOK, page{Title: title, AskName: askName}, "password")
+	tok, err := u.issueCSRF(w)
+	if err != nil {
+		http.Error(w, "internal error", http.StatusInternalServerError)
+		return
+	}
+	u.render(w, http.StatusOK, page{Title: title, AskName: askName, CSRF: tok}, "password")
 }
 
 func (u *UI) setup(w http.ResponseWriter, r *http.Request) {
@@ -222,7 +235,8 @@ func (u *UI) again(w http.ResponseWriter, msg string, askName bool) {
 	if askName {
 		title = "Create admin"
 	}
-	u.render(w, http.StatusBadRequest, page{Title: title, AskName: askName, Error: msg}, "password")
+	tok, _ := u.issueCSRF(w)
+	u.render(w, http.StatusBadRequest, page{Title: title, AskName: askName, CSRF: tok, Error: msg}, "password")
 }
 
 func (u *UI) requireAuth(next http.HandlerFunc) http.HandlerFunc {
