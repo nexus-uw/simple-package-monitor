@@ -312,6 +312,57 @@ func TestRevokeHost(t *testing.T) {
 	}
 }
 
+func TestTrendChartsRendered(t *testing.T) {
+	ts, client, st := testServer(t)
+	ctx := context.Background()
+	hash, err := auth.Hash("correct horse battery")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.AddUser(ctx, "ada", hash); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.AddHost(ctx, "quiet"); err != nil {
+		t.Fatal(err)
+	}
+	token, err := st.AddHost(ctx, "web1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	host, err := st.Authenticate(ctx, token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rep := report.New("1.0.0", time.Now().UTC())
+	rep.Host.Hostname = "web1"
+	rep.Apt.Packages = []report.Package{{
+		Name: "openssl", Arch: "amd64", Installed: "1", Candidate: "2", Security: true, Origin: "security",
+	}}
+	rep.Apt.PendingCount = 1
+	rep.Apt.SecurityCount = 1
+	if err := st.SaveReport(ctx, host.ID, rep, []byte(`{}`), store.Seen{}); err != nil {
+		t.Fatal(err)
+	}
+	resp := post(t, client, ts.URL+"/login", withCSRF(t, client, ts.URL+"/login", url.Values{
+		"username": {"ada"}, "password": {"correct horse battery"},
+	}))
+	resp.Body.Close()
+	home := readAll(t, get(t, client, ts.URL+"/"))
+	for _, want := range []string{"90-day trends", "<svg", "aria-label", "Pending updates", "<details", "no completed security updates"} {
+		if !strings.Contains(home, want) {
+			t.Fatalf("fleet missing %q\n%s", want, home)
+		}
+	}
+	page := readAll(t, get(t, client, ts.URL+"/hosts/web1"))
+	if !strings.Contains(page, "<svg") || !strings.Contains(page, "Fully patched") {
+		t.Fatalf("host trend %s", page)
+	}
+	quiet := readAll(t, get(t, client, ts.URL+"/hosts/quiet"))
+	if !strings.Contains(quiet, "No trend data yet") {
+		t.Fatalf("quiet %s", quiet)
+	}
+}
+
 func TestHostDetailAuthAndOrder(t *testing.T) {
 	st, err := store.Open(t.TempDir())
 	if err != nil {

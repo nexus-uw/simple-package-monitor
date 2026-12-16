@@ -43,7 +43,7 @@ Set `SPM_NTFY_URL` to an https topic, such as `https://ntfy.sh/mytopic`. An `htt
 
 ## Patching trends
 
-Each accepted report upserts that host's `host_daily` row for the UTC day it was received: pending and security counts, reboot, and apt list age in hours. The same report writes `update_lifecycle`, one row per package name and candidate version. `first_seen_at` is the `packages.first_seen` value the not-patching alert already uses. A candidate missing from a later report gets `resolved_at`, unless the host was already stale, so a gap is not counted as patching. Once a day, hosts that have reported before but not today get a stale `host_daily` row copied from their previous day. Daily rows and resolved lifecycle rows are kept for `ROLLUP_RETENTION_DAYS` (default 400, minimum 90). Raw reports are kept for 14 days.
+Each accepted report upserts that host's `host_daily` row for the UTC day it was received: pending and security counts, reboot, and apt list age in hours. The same report writes `update_lifecycle`, one row per package name and candidate version. `first_seen_at` is the `packages.first_seen` value the not-patching alert already uses. A candidate missing from a later report gets `resolved_at`, unless the host was already stale, so a gap is not counted as patching. Once a day, hosts that have reported before but not today get a stale `host_daily` row copied from their previous day. Daily rows and resolved lifecycle rows are kept for `ROLLUP_RETENTION_DAYS` (default 400, minimum 90). Raw reports are kept for 14 days. The fleet page and each host page chart the last 90 days from these tables.
 
 ## Admin users
 

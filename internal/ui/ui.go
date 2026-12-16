@@ -71,6 +71,7 @@ type page struct {
 	CSRF    string
 	Rows    []Row
 	Host    HostPage
+	Trend   Trend
 }
 
 func (u *UI) loginForm(w http.ResponseWriter, r *http.Request) {
@@ -154,11 +155,17 @@ func (u *UI) home(w http.ResponseWriter, r *http.Request) {
 	if u.now != nil {
 		now = u.now()
 	}
+	trend, err := u.loadTrend(r.Context(), "", now)
+	if err != nil {
+		http.Error(w, "internal error", http.StatusInternalServerError)
+		return
+	}
 	u.render(w, http.StatusOK, page{
 		Title: "Fleet",
 		User:  sess.Name,
 		CSRF:  sess.CSRF,
 		Rows:  BuildFleet(hosts, now, u.status),
+		Trend: trend,
 	}, "home")
 }
 
@@ -208,11 +215,30 @@ func (u *UI) host(w http.ResponseWriter, r *http.Request) {
 			Name: p.Name, Installed: p.Installed, Candidate: p.Candidate, Security: sec,
 		})
 	}
+	trend, err := u.loadTrend(r.Context(), view.Name, now)
+	if err != nil {
+		http.Error(w, "internal error", http.StatusInternalServerError)
+		return
+	}
 	u.render(w, http.StatusOK, page{
 		Title: pageHost.DisplayName,
 		CSRF:  sessionFrom(r.Context()).CSRF,
 		Host:  pageHost,
+		Trend: trend,
 	}, "host")
+}
+
+func (u *UI) loadTrend(ctx context.Context, hostName string, now time.Time) (Trend, error) {
+	since := now.UTC().AddDate(0, 0, -(trendDays - 1))
+	days, err := u.st.TrendDays(ctx, since, hostName)
+	if err != nil {
+		return Trend{}, err
+	}
+	samples, open, err := u.st.SecurityPatchTimes(ctx, since, hostName)
+	if err != nil {
+		return Trend{}, err
+	}
+	return BuildTrend(days, samples, open), nil
 }
 
 func (u *UI) revoke(w http.ResponseWriter, r *http.Request) {
