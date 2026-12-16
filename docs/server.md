@@ -33,12 +33,17 @@ Version headers follow [versioning.md](versioning.md). `410` is not returned whi
 | `SPM_NTFY_TOKEN` | unset; sent as `Authorization: Bearer` when set, and never logged |
 | `SPM_ALERT_STALE_HOURS` | 12, the same window the fleet uses for stale hosts |
 | `SPM_ALERT_PATCH_DAYS` | 7 |
+| `ROLLUP_RETENTION_DAYS` | 400, and never below 90 |
 
 `GET /healthz` runs `SELECT 1` with a one-second timeout. `200` and `ok` means the database answered.
 
 ## Alerts
 
 Set `SPM_NTFY_URL` to an https topic, such as `https://ntfy.sh/mytopic`. An `http://` URL is rejected at startup. Every 15 minutes, and once at startup, spm-server checks each non-revoked host that has reported. It posts once when the host's last report is older than the stale window, and once when that clears. It posts once when a security update has been pending for more than `SPM_ALERT_PATCH_DAYS`, and once when that clears. The pending clock is the report's receive time and stays with that package and candidate version until the package is upgraded or the candidate changes. A failed post is retried on the next check. `spm-server ntfy-test` sends one test message.
+
+## Patching trends
+
+Each accepted report upserts that host's `host_daily` row for the UTC day it was received: pending and security counts, reboot, and apt list age in hours. The same report writes `update_lifecycle`, one row per package name and candidate version. `first_seen_at` is the `packages.first_seen` value the not-patching alert already uses. A candidate missing from a later report gets `resolved_at`, unless the host was already stale, so a gap is not counted as patching. Once a day, hosts that have reported before but not today get a stale `host_daily` row copied from their previous day. Daily rows and resolved lifecycle rows are kept for `ROLLUP_RETENTION_DAYS` (default 400, minimum 90). Raw reports are kept for 14 days.
 
 ## Admin users
 

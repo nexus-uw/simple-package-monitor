@@ -81,7 +81,8 @@ func usage(w io.Writer) {
 	fmt.Fprintf(w, "SPM_MIN_AGENT_VERSION is unset, so every semver is supported.\n")
 	fmt.Fprintf(w, "SPM_NTFY_URL is an https ntfy topic. Unset disables alerts.\n")
 	fmt.Fprintf(w, "SPM_NTFY_TOKEN is an optional bearer token and is not logged.\n")
-	fmt.Fprintf(w, "SPM_ALERT_STALE_HOURS defaults to 12. SPM_ALERT_PATCH_DAYS defaults to 7.\n\n")
+	fmt.Fprintf(w, "SPM_ALERT_STALE_HOURS defaults to 12. SPM_ALERT_PATCH_DAYS defaults to 7.\n")
+	fmt.Fprintf(w, "ROLLUP_RETENTION_DAYS defaults to 400 and must be at least 90.\n\n")
 	fmt.Fprintf(w, "  spm-server --version       print the version and exit\n")
 	fmt.Fprintf(w, "  spm-server healthcheck     GET local /healthz and exit 0 on 200 ok\n")
 	fmt.Fprintf(w, "  spm-server host add <name> print a one-time host token\n")
@@ -126,6 +127,12 @@ func serve(ctx context.Context, getenv func(string) string, addr string, stderr 
 		fmt.Fprintf(stderr, "spm-server: %s\n", err)
 		return 1
 	}
+	keep, err := store.RollupKeepDays(getenv)
+	if err != nil {
+		fmt.Fprintf(stderr, "spm-server: %s\n", err)
+		return 1
+	}
+	store.StartTrends(ctx, st, keep, stderr)
 	ln, err := net.Listen("tcp", addr)
 	if err != nil {
 		fmt.Fprintf(stderr, "spm-server: %s\n", err)

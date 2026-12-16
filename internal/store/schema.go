@@ -92,4 +92,27 @@ CREATE TABLE alert_state (
 	PRIMARY KEY (host_id, kind)
 );
 `,
+	`
+CREATE TABLE host_daily (
+	host_id INTEGER NOT NULL REFERENCES hosts(id) ON DELETE CASCADE,
+	day TEXT NOT NULL,
+	pending_count INTEGER NOT NULL,
+	security_count INTEGER NOT NULL,
+	reboot_required INTEGER NOT NULL,
+	stale INTEGER NOT NULL,
+	lists_age_hours INTEGER,
+	PRIMARY KEY (host_id, day)
+);
+
+CREATE TABLE update_lifecycle (
+	host_id INTEGER NOT NULL REFERENCES hosts(id) ON DELETE CASCADE,
+	package TEXT NOT NULL,
+	candidate_version TEXT NOT NULL,
+	security INTEGER NOT NULL,
+	first_seen_at INTEGER NOT NULL,
+	last_seen_at INTEGER NOT NULL,
+	resolved_at INTEGER,
+	UNIQUE (host_id, package, candidate_version)
+);
+`,
 }
