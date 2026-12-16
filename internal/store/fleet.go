@@ -14,20 +14,34 @@ type FleetHost struct {
 	Pending      int
 	Security     int
 	LastSeen     time.Time
+	// Unattended is "", "off", or "not installed".
+	Unattended string
 }
 
 // ListFleet returns hosts that still have an active token.
 // Pending and security counts come from the current package snapshot.
 func (s *Store) ListFleet(ctx context.Context) ([]FleetHost, error) {
+	cutoff := time.Now().UTC().Add(-UnattendedGrace).UnixMilli()
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT h.name, h.hostname, h.agent_version, h.last_seen,
 		       (SELECT COUNT(*) FROM packages p WHERE p.host_id = h.id),
-		       (SELECT COUNT(*) FROM packages p WHERE p.host_id = h.id AND p.security != 0)
+		       (SELECT COUNT(*) FROM packages p
+		        WHERE p.host_id = h.id AND p.security != 0
+		          AND NOT (
+		            h.uu_known != 0 AND h.uu_installed != 0 AND h.uu_enabled != 0
+		            AND p.first_seen > ?
+		          )),
+		       CASE
+		         WHEN h.uu_known = 0 THEN ''
+		         WHEN h.uu_installed = 0 THEN 'not installed'
+		         WHEN h.uu_enabled = 0 THEN 'off'
+		         ELSE ''
+		       END
 		FROM hosts h
 		WHERE EXISTS (
 			SELECT 1 FROM host_tokens t
 			WHERE t.host_id = h.id AND t.revoked_at IS NULL
-		)`)
+		)`, cutoff)
 	if err != nil {
 		return nil, err
 	}
@@ -36,7 +50,7 @@ func (s *Store) ListFleet(ctx context.Context) ([]FleetHost, error) {
 	for rows.Next() {
 		var h FleetHost
 		var last sql.NullInt64
-		if err := rows.Scan(&h.Name, &h.Hostname, &h.AgentVersion, &last, &h.Pending, &h.Security); err != nil {
+		if err := rows.Scan(&h.Name, &h.Hostname, &h.AgentVersion, &last, &h.Pending, &h.Security, &h.Unattended); err != nil {
 			return nil, err
 		}
 		if last.Valid {

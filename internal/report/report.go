@@ -25,6 +25,16 @@ type Report struct {
 	RebootRequired RebootRequired `json:"reboot_required"`
 	Apt            Apt            `json:"apt"`
 	Errors         []string       `json:"errors"`
+	// Unattended is optional. Older agents omit it; schema_version stays 1.
+	Unattended *Unattended `json:"unattended_upgrades,omitempty"`
+}
+
+// Unattended is the effective unattended-upgrades setup from apt-config.
+type Unattended struct {
+	Installed       bool     `json:"installed"`
+	Enabled         bool     `json:"enabled"`
+	Origins         []string `json:"origins"`
+	AutomaticReboot bool     `json:"automatic_reboot"`
 }
 
 // Host identifies the machine. MachineIDHash is omitted when /etc/machine-id

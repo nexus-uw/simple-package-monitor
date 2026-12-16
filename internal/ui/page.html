@@ -57,18 +57,19 @@ th, td { text-align: left; padding: 0.3rem 0.5rem; border-bottom: 1px solid #ccc
 <p>Signed in as {{.User}}.</p>
 {{template "trend" .}}
 <table>
-<tr><th>Host</th><th>Last report</th><th>Pending</th><th>Security</th><th>Agent</th><th></th></tr>
+<tr><th>Host</th><th>Last report</th><th>Pending</th><th>Security</th><th>Unattended</th><th>Agent</th><th></th></tr>
 {{range .Rows}}
 <tr>
 <td><a href="/hosts/{{.Name}}">{{.DisplayName}}</a></td>
 <td>{{.LastReport}}</td>
 <td>{{.Pending}}</td>
 <td>{{.Security}}</td>
+<td>{{.Unattended}}</td>
 <td>{{.AgentVersion}}{{if .AgentStatus}} <span class="badge">{{.AgentStatus}}</span>{{end}}</td>
 <td>{{if .Stale}}stale{{end}}</td>
 </tr>
 {{else}}
-<tr><td colspan="6">No hosts yet.</td></tr>
+<tr><td colspan="7">No hosts yet.</td></tr>
 {{end}}
 </table>
 <form method="post" action="/logout">
@@ -81,6 +82,7 @@ th, td { text-align: left; padding: 0.3rem 0.5rem; border-bottom: 1px solid #ccc
 {{define "host"}}
 {{template "shell-start" .}}
 <p><a href="/">Fleet</a></p>
+<p>Unattended-upgrades: {{.Host.Unattended}}</p>
 {{template "trend" .}}
 {{if not .Host.Reported}}
 <p>{{.Host.DisplayName}} has not reported yet.</p>

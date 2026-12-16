@@ -21,6 +21,11 @@ type HostView struct {
 	Reported     bool
 	Reboot       bool
 	Packages     []report.Package
+	UUKnown      bool
+	UUInstalled  bool
+	UUEnabled    bool
+	UUReboot     bool
+	UUOrigins    string
 }
 
 // HostViewByName returns a host that still has an active token.
@@ -30,13 +35,20 @@ func (s *Store) HostViewByName(ctx context.Context, name string) (HostView, erro
 	var id int64
 	var last sql.NullInt64
 	var osID, osVer string
+	var uuKnown, uuInst, uuEn, uuReboot int
 	err := s.db.QueryRowContext(ctx, `
-		SELECT h.id, h.name, h.hostname, h.agent_version, h.os_id, h.os_version_id, h.arch, h.last_seen
+		SELECT h.id, h.name, h.hostname, h.agent_version, h.os_id, h.os_version_id, h.arch, h.last_seen,
+		       h.uu_known, h.uu_installed, h.uu_enabled, h.uu_reboot, h.uu_origins
 		FROM hosts h
 		WHERE h.name = ? AND EXISTS (
 			SELECT 1 FROM host_tokens t
 			WHERE t.host_id = h.id AND t.revoked_at IS NULL
-		)`, name).Scan(&id, &v.Name, &v.Hostname, &v.AgentVersion, &osID, &osVer, &v.Arch, &last)
+		)`, name).Scan(&id, &v.Name, &v.Hostname, &v.AgentVersion, &osID, &osVer, &v.Arch, &last,
+		&uuKnown, &uuInst, &uuEn, &uuReboot, &v.UUOrigins)
+	v.UUKnown = uuKnown != 0
+	v.UUInstalled = uuInst != 0
+	v.UUEnabled = uuEn != 0
+	v.UUReboot = uuReboot != 0
 	if errors.Is(err, sql.ErrNoRows) {
 		return HostView{}, ErrNotFound
 	}

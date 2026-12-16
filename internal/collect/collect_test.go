@@ -94,6 +94,7 @@ Version: 1
 		AptDistUpgrade: func(context.Context) (string, error) {
 			return distOut, nil
 		},
+		AptConfig: func(context.Context) (string, error) { return "", nil },
 	})
 	if err := report.Validate(got); err != nil {
 		t.Fatal(err)
@@ -168,6 +169,7 @@ func TestNoKernelPackageRepeatsRunning(t *testing.T) {
 		AptDistUpgrade: func(context.Context) (string, error) {
 			return "0 upgraded, 0 newly installed, 0 to remove and 0 not upgraded.\n", nil
 		},
+		AptConfig: func(context.Context) (string, error) { return "", nil },
 	})
 	if err := report.Validate(got); err != nil {
 		t.Fatal(err)

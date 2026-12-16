@@ -130,7 +130,7 @@ func (c *Checker) Tick(ctx context.Context) {
 	if c.Now != nil {
 		now = c.Now()
 	}
-	hosts, err := c.Store.AlertHosts(ctx)
+	hosts, err := c.Store.AlertHosts(ctx, now)
 	if err != nil {
 		c.logf("spm-server: ntfy: %s", err)
 		return

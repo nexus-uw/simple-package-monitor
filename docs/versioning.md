@@ -10,7 +10,7 @@ User-Agent: spm-agent/<version> (<os id> <version_id>; <arch>)
 
 ## Compatibility
 
-Changes on `/api/v1/` are additive only: new JSON fields, new optional headers. Receivers ignore fields they do not know. Removing or redefining a field is a breaking change and needs `/api/v2/`.
+Changes on `/api/v1/` are additive only: new JSON fields, new optional headers. Receivers ignore fields they do not know. Removing or redefining a field is a breaking change and needs `/api/v2/`. The optional `unattended_upgrades` object is one of those fields, so `schema_version` stays 1. A report without it is still valid.
 
 The old prefix stays up for a deprecation window. During it the server can send:
 

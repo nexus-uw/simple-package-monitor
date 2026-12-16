@@ -115,4 +115,11 @@ CREATE TABLE update_lifecycle (
 	UNIQUE (host_id, package, candidate_version)
 );
 `,
+	`
+ALTER TABLE hosts ADD COLUMN uu_known INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE hosts ADD COLUMN uu_installed INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE hosts ADD COLUMN uu_enabled INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE hosts ADD COLUMN uu_reboot INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE hosts ADD COLUMN uu_origins TEXT NOT NULL DEFAULT '';
+`,
 }

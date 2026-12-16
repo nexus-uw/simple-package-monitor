@@ -91,7 +91,7 @@ func (s *Store) Pending(ctx context.Context, hostID int64) ([]Pending, error) {
 
 // AlertHosts returns non-revoked hosts that have reported, with the receive
 // time of each current security update.
-func (s *Store) AlertHosts(ctx context.Context) ([]AlertHost, error) {
+func (s *Store) AlertHosts(ctx context.Context, now time.Time) ([]AlertHost, error) {
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT h.id, h.name, h.hostname, h.last_seen
 		FROM hosts h
@@ -121,10 +121,16 @@ func (s *Store) AlertHosts(ctx context.Context) ([]AlertHost, error) {
 		return nil, err
 	}
 	rows.Close()
+	cutoff := now.UTC().Add(-UnattendedGrace).UnixMilli()
 	pkgs, err := s.db.QueryContext(ctx, `
 		SELECT p.host_id, p.first_seen
 		FROM packages p
-		WHERE p.security != 0 AND p.first_seen > 0`)
+		JOIN hosts h ON h.id = p.host_id
+		WHERE p.security != 0 AND p.first_seen > 0
+		  AND NOT (
+		    h.uu_known != 0 AND h.uu_installed != 0 AND h.uu_enabled != 0
+		    AND p.first_seen > ?
+		  )`, cutoff)
 	if err != nil {
 		return nil, err
 	}

@@ -1,9 +1,10 @@
 // Package collect gathers a schema v1 report from the local system.
 //
 // Every check is read-only and runs as the calling user. The only processes
-// the collector starts are `apt-get -s upgrade` and `apt-get -s dist-upgrade`.
-// It does not refresh package lists, take locks it needs privileges for, or
-// open a network connection. The HTTPS push lives outside this package.
+// the collector starts are `apt-get -s upgrade`, `apt-get -s dist-upgrade`,
+// and `apt-config dump`. It does not refresh package lists, take locks it
+// needs privileges for, or open a network connection. The HTTPS push lives
+// outside this package.
 package collect
 
 import (
@@ -42,6 +43,8 @@ type Options struct {
 	// real command, which tests must not leave unset.
 	AptUpgrade     func(ctx context.Context) (string, error)
 	AptDistUpgrade func(ctx context.Context) (string, error)
+	// AptConfig overrides `apt-config dump`. Nil runs the real command.
+	AptConfig func(ctx context.Context) (string, error)
 }
 
 // Collect builds a report. Individual check failures are stored in Errors
@@ -65,6 +68,9 @@ func Collect(ctx context.Context, opt Options) report.Report {
 		opt.AptDistUpgrade = func(ctx context.Context) (string, error) {
 			return runAptSim(ctx, "dist-upgrade")
 		}
+	}
+	if opt.AptConfig == nil {
+		opt.AptConfig = runAptConfig
 	}
 
 	r := report.New(opt.AgentVersion, opt.Now())
@@ -195,6 +201,15 @@ func Collect(ctx context.Context, opt Options) report.Report {
 	}
 	noteBad("upgrade", upBad)
 	noteBad("dist-upgrade", distBad)
+
+	if dump, err := opt.AptConfig(ctx); err != nil {
+		addErr(&r, "unattended-upgrades: %s", err.Error())
+	} else if statusErr != nil {
+		addErr(&r, "unattended-upgrades: %s", statusErr.Error())
+	} else {
+		info := unattendedReport(dump, status)
+		r.Unattended = &info
+	}
 
 	return r
 }
