@@ -236,11 +236,10 @@ func TestTrendMigrationKeepsExistingRows(t *testing.T) {
 	if err := st.SaveReport(ctx, host.ID, sampleReport("1.0.0"), []byte(`{}`), Seen{}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := st.db.Exec(`DROP TABLE host_daily`); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := st.db.Exec(`DROP TABLE update_lifecycle`); err != nil {
-		t.Fatal(err)
+	for _, col := range []string{"uu_known", "uu_installed", "uu_enabled", "uu_reboot", "uu_origins"} {
+		if _, err := st.db.Exec(`ALTER TABLE hosts DROP COLUMN ` + col); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if _, err := st.db.Exec(`DELETE FROM schema_migrations WHERE version = ?`, len(migrations)); err != nil {
 		t.Fatal(err)
@@ -258,9 +257,13 @@ func TestTrendMigrationKeepsExistingRows(t *testing.T) {
 	if err != nil || n != 1 {
 		t.Fatalf("reports %d %v", n, err)
 	}
-	var tables int
-	if err := st.db.QueryRow(`SELECT COUNT(*) FROM sqlite_master WHERE name IN ('host_daily', 'update_lifecycle')`).Scan(&tables); err != nil || tables != 2 {
-		t.Fatalf("tables %d %v", tables, err)
+	pkgs, err := st.Packages(ctx, host.ID)
+	if err != nil || len(pkgs) == 0 {
+		t.Fatalf("packages %+v %v", pkgs, err)
+	}
+	var known int
+	if err := st.db.QueryRow(`SELECT uu_known FROM hosts WHERE id = ?`, host.ID).Scan(&known); err != nil || known != 0 {
+		t.Fatalf("uu_known %d %v", known, err)
 	}
 }
 

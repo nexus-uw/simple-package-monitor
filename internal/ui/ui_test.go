@@ -363,6 +363,44 @@ func TestTrendChartsRendered(t *testing.T) {
 	}
 }
 
+func TestUnattendedLabels(t *testing.T) {
+	ts, client, st := testServer(t)
+	ctx := context.Background()
+	hash, err := auth.Hash("correct horse battery")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.AddUser(ctx, "ada", hash); err != nil {
+		t.Fatal(err)
+	}
+	token, err := st.AddHost(ctx, "web1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	host, err := st.Authenticate(ctx, token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rep := report.New("1.0.0", time.Now().UTC())
+	rep.Host.Hostname = "web1"
+	rep.Unattended = &report.Unattended{Installed: false, Origins: []string{}}
+	if err := st.SaveReport(ctx, host.ID, rep, []byte(`{}`), store.Seen{}); err != nil {
+		t.Fatal(err)
+	}
+	resp := post(t, client, ts.URL+"/login", withCSRF(t, client, ts.URL+"/login", url.Values{
+		"username": {"ada"}, "password": {"correct horse battery"},
+	}))
+	resp.Body.Close()
+	home := readAll(t, get(t, client, ts.URL+"/"))
+	if !strings.Contains(home, "not installed") {
+		t.Fatalf("fleet %s", home)
+	}
+	page := readAll(t, get(t, client, ts.URL+"/hosts/web1"))
+	if !strings.Contains(page, "Unattended-upgrades: not installed") {
+		t.Fatalf("host %s", page)
+	}
+}
+
 func TestHostDetailAuthAndOrder(t *testing.T) {
 	st, err := store.Open(t.TempDir())
 	if err != nil {

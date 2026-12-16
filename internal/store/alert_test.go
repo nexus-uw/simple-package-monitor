@@ -60,14 +60,14 @@ func TestPackageFirstSeen(t *testing.T) {
 	if _, ok := left["openssl"]; ok || !left["bash"].FirstSeen.Equal(first["bash"].FirstSeen) {
 		t.Fatalf("after upgrade %+v", left)
 	}
-	hosts, err := st.AlertHosts(ctx)
+	hosts, err := st.AlertHosts(ctx, time.Now())
 	if err != nil || len(hosts) != 1 || hosts[0].Name != "web1" || len(hosts[0].SecuritySince) != 0 {
 		t.Fatalf("alert hosts %+v %v", hosts, err)
 	}
 	if err := st.RevokeHost(ctx, "web1"); err != nil {
 		t.Fatal(err)
 	}
-	hosts, err = st.AlertHosts(ctx)
+	hosts, err = st.AlertHosts(ctx, time.Now())
 	if err != nil || len(hosts) != 0 {
 		t.Fatalf("revoked %+v %v", hosts, err)
 	}

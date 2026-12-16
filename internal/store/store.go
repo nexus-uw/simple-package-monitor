@@ -34,6 +34,9 @@ const (
 	// marks it stale, and the default for ntfy stale alerts. It is twice the
 	// agent's 6h timer.
 	StaleAfter = 12 * time.Hour
+	// UnattendedGrace is how long a security update can sit on a host that
+	// installs updates automatically before it counts as needing attention.
+	UnattendedGrace = 24 * time.Hour
 )
 
 var (
@@ -389,13 +392,33 @@ func (s *Store) saveReport(ctx context.Context, hostID int64, rep report.Report,
 	if err := writeDaily(ctx, tx, hostID, at.UTC(), rep); err != nil {
 		return err
 	}
+	uuKnown, uuInst, uuEn, uuReboot := 0, 0, 0, 0
+	var origins string
+	if u := rep.Unattended; u != nil {
+		uuKnown = 1
+		if u.Installed {
+			uuInst = 1
+		}
+		if u.Enabled {
+			uuEn = 1
+		}
+		if u.AutomaticReboot {
+			uuReboot = 1
+		}
+		origins = strings.Join(u.Origins, "\n")
+		if len(origins) > 4000 {
+			origins = origins[:4000]
+		}
+	}
 	if _, err := tx.ExecContext(ctx, `
 		UPDATE hosts
 		SET agent_version = ?, os_id = ?, os_version_id = ?, arch = ?,
-		    hostname = ?, machine_id_hash = ?, last_seen = ?
+		    hostname = ?, machine_id_hash = ?, last_seen = ?,
+		    uu_known = ?, uu_installed = ?, uu_enabled = ?, uu_reboot = ?, uu_origins = ?
 		WHERE id = ?`,
 		rep.AgentVersion, seen.OSID, seen.OSVersionID, seen.Arch,
-		rep.Host.Hostname, rep.Host.MachineIDHash, now, hostID,
+		rep.Host.Hostname, rep.Host.MachineIDHash, now,
+		uuKnown, uuInst, uuEn, uuReboot, origins, hostID,
 	); err != nil {
 		return err
 	}

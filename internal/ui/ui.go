@@ -206,6 +206,7 @@ func (u *UI) host(w http.ResponseWriter, r *http.Request) {
 			pageHost.AgentStatus = u.status(view.AgentVersion)
 		}
 	}
+	pageHost.Unattended = unattendedText(view)
 	for _, p := range view.Packages {
 		sec := "no"
 		if p.Security {
@@ -226,6 +227,27 @@ func (u *UI) host(w http.ResponseWriter, r *http.Request) {
 		Host:  pageHost,
 		Trend: trend,
 	}, "host")
+}
+
+func unattendedText(v store.HostView) string {
+	if !v.UUKnown {
+		return "not reported"
+	}
+	if !v.UUInstalled {
+		return "not installed"
+	}
+	if !v.UUEnabled {
+		return "installed, off"
+	}
+	reboot := "no"
+	if v.UUReboot {
+		reboot = "yes"
+	}
+	text := "enabled, automatic reboot " + reboot
+	if v.UUOrigins != "" {
+		text += ", origins " + strings.ReplaceAll(v.UUOrigins, "\n", ", ")
+	}
+	return text
 }
 
 func (u *UI) loadTrend(ctx context.Context, hostName string, now time.Time) (Trend, error) {

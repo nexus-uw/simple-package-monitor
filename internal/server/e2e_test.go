@@ -47,6 +47,7 @@ func TestAgentPayload(t *testing.T) {
 		AptDistUpgrade: func(context.Context) (string, error) {
 			return string(fixture) + "\nInst linux-image-generic [6.8.0] (6.8.1 Ubuntu:24.04/noble-updates [amd64])\n", nil
 		},
+		AptConfig: func(context.Context) (string, error) { return "", nil },
 	})
 	if err := report.Validate(rep); err != nil {
 		t.Fatal(err)
