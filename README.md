@@ -40,7 +40,7 @@ docker compose exec spm /spm-server enroll-code
 
 Prints a one-time code. It expires in 15 minutes.
 
-On the agent host, as root. Use the host architecture (`amd64` or `arm64`). Pushes to `master` publish a rolling pre-release. There is no apt repository, and the packages are not signed yet.
+On the agent host, as root. Use the host architecture (`amd64` or `arm64`). Pushes to `master` publish a rolling pre-release. Those direct downloads stay available. A signed apt repository is also published to the `apt-repo` branch once the archive signing key is configured; see [docs/apt-repo.md](docs/apt-repo.md).
 
 ```
 arch=$(dpkg --print-architecture)
@@ -51,6 +51,17 @@ curl -fLO "${base}/SHA256SUMS"
 sha256sum -c --ignore-missing SHA256SUMS
 sudo apt install "/tmp/spm-agent_master_${arch}.deb"
 sudo spm-agent enroll --server https://spm.example --code CODE
+```
+
+On the agent host, after that package is installed, later builds can come from apt. This does nothing until the `apt-repo` branch exists.
+
+```
+sudo install -d -m 0755 /etc/apt/keyrings
+curl -fsSL https://raw.githubusercontent.com/nexus-uw/simple-package-monitor/apt-repo/spm-archive.gpg | sudo tee /etc/apt/keyrings/spm-archive.gpg >/dev/null
+sudo chmod 0644 /etc/apt/keyrings/spm-archive.gpg
+echo 'deb [signed-by=/etc/apt/keyrings/spm-archive.gpg] https://raw.githubusercontent.com/nexus-uw/simple-package-monitor/apt-repo master main' | sudo tee /etc/apt/sources.list.d/spm.list
+sudo apt update
+sudo apt install spm-agent
 ```
 
 `enroll` refuses an `http://` URL, checks the server certificate with the system trust store, and writes `/etc/spm/agent.conf` as `root:spm` mode 0640 so the `spm` user can read it but not change it. It fails if the `spm` group is missing. It does not print the host token. It then enables and starts `spm-agent.timer`, which runs `spm-agent run` as the unprivileged user `spm`. `--no-systemd` skips the timer, for a test or a container. The package creates the `spm` user and group and `/etc/spm` as `root:spm` mode 0750. The rolling package version is `0.1.0~git<count>.<sha>`, which apt treats as an upgrade of an older master build and as older than `0.1.0`. Set `SPM_LATEST_AGENT_VERSION=0.1.0` to mark every rolling agent outdated, or set it to a specific `0.1.0~git<count>.<sha>` to require that commit count. `SPM_MIN_AGENT_VERSION` uses the same comparison.
