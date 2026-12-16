@@ -325,7 +325,11 @@ type Seen struct {
 
 // SaveReport appends the raw report and replaces the host's current packages.
 func (s *Store) SaveReport(ctx context.Context, hostID int64, rep report.Report, raw []byte, seen Seen) error {
-	now := time.Now().UTC().UnixMilli()
+	return s.saveReport(ctx, hostID, rep, raw, seen, time.Now().UTC())
+}
+
+func (s *Store) saveReport(ctx context.Context, hostID int64, rep report.Report, raw []byte, seen Seen, at time.Time) error {
+	now := at.UTC().UnixMilli()
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -342,9 +346,14 @@ func (s *Store) SaveReport(ctx context.Context, hostID int64, rep report.Report,
 	if err != nil {
 		return err
 	}
+	wasStale, err := hostWasStale(ctx, tx, hostID, now)
+	if err != nil {
+		return err
+	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM packages WHERE host_id = ?`, hostID); err != nil {
 		return err
 	}
+	lives := map[string]lifeRow{}
 	for _, p := range rep.Apt.Packages {
 		sec, held := 0, 0
 		if p.Security {
@@ -364,6 +373,21 @@ func (s *Store) SaveReport(ctx context.Context, hostID int64, rep report.Report,
 		); err != nil {
 			return err
 		}
+		key := p.Name + "\x00" + p.Candidate
+		row := lives[key]
+		if row.first == 0 || first < row.first {
+			row.first = first
+		}
+		if sec == 1 {
+			row.security = 1
+		}
+		lives[key] = row
+	}
+	if err := writeLifecycle(ctx, tx, hostID, now, lives, wasStale); err != nil {
+		return err
+	}
+	if err := writeDaily(ctx, tx, hostID, at.UTC(), rep); err != nil {
+		return err
 	}
 	if _, err := tx.ExecContext(ctx, `
 		UPDATE hosts

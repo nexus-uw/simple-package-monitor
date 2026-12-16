@@ -235,6 +235,23 @@ func TestHostRevokeCLI(t *testing.T) {
 	}
 }
 
+func TestRollupRetentionRejected(t *testing.T) {
+	getenv := func(k string) string {
+		switch k {
+		case "SPM_DATA_DIR":
+			return t.TempDir()
+		case "ROLLUP_RETENTION_DAYS":
+			return "10"
+		default:
+			return ""
+		}
+	}
+	var out, errBuf bytes.Buffer
+	if code := run(nil, getenv, &out, &errBuf, context.Background()); code == 0 || !strings.Contains(errBuf.String(), "ROLLUP_RETENTION_DAYS") {
+		t.Fatalf("exit %d stderr %s", code, errBuf.String())
+	}
+}
+
 func TestNtfyURLRejectedAtStartup(t *testing.T) {
 	getenv := func(k string) string {
 		switch k {
