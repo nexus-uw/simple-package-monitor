@@ -124,7 +124,7 @@ jobs:
               sha256sum spm-agent_master_amd64.deb spm-agent_master_arm64.deb > SHA256SUMS
               sha256sum -c SHA256SUMS
             )
-            notes="Rolling master build ${ver}. No apt repository and no package signatures yet."
+            notes="Rolling master build ${ver}. Direct downloads stay here. A signed apt repository is published to the apt-repo branch when SPM_APT_SIGNING_KEY is set."
             git tag -f master "${GITHUB_SHA}"
             git push --force origin refs/tags/master
             if gh release view master >/dev/null 2>&1; then
@@ -140,7 +140,7 @@ jobs:
                 dist/SHA256SUMS
             fi
           else
-            notes="Debian packages for spm-agent ${ver}. No apt repository and no package signatures yet."
+            notes="Debian packages for spm-agent ${ver}. Direct downloads stay here. The signed apt repository tracks master, not this tag."
             gh release create "${GITHUB_REF_NAME}" \
               --title "${GITHUB_REF_NAME}" \
               --notes "$notes" \
@@ -148,3 +148,40 @@ jobs:
               "dist/spm-agent_${ver}_arm64.deb" \
               dist/SHA256SUMS
           fi
+
+      - name: Signed apt repository
+        if: github.ref == 'refs/heads/master'
+        env:
+          SPM_APT_SIGNING_KEY: ${{ secrets.SPM_APT_SIGNING_KEY }}
+          SPM_APT_SIGNING_PASSPHRASE: ${{ secrets.SPM_APT_SIGNING_PASSPHRASE }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if [ -z "${SPM_APT_SIGNING_KEY}" ]; then
+            echo "SPM_APT_SIGNING_KEY is unset; apt repo not published"
+            exit 0
+          fi
+          sudo apt-get update -qq
+          sudo apt-get install -y apt-utils
+          ver="${{ steps.ver.outputs.version }}"
+          stage=$(mktemp -d)
+          cp "dist/spm-agent_${ver}_amd64.deb" "dist/spm-agent_${ver}_arm64.deb" "$stage/"
+          sh scripts/apt-repo.sh "$stage" dist/apt
+          pub=$(mktemp -d)
+          rmdir "$pub"
+          if git fetch origin apt-repo:refs/remotes/origin/apt-repo; then
+            git worktree add --detach "$pub" origin/apt-repo
+          else
+            tree=$(printf '' | git mktree)
+            commit=$(git commit-tree "$tree" -m "apt repo")
+            git branch apt-repo "$commit"
+            git worktree add "$pub" apt-repo
+          fi
+          find "$pub" -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
+          cp -a dist/apt/. "$pub/"
+          git -C "$pub" add -A
+          git -C "$pub" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            -c user.name="github-actions[bot]" \
+            commit -m "Publish apt repo ${ver}"
+          git -C "$pub" push origin HEAD:apt-repo
+          gh release edit master --notes "Rolling master build ${ver}. Direct downloads stay on this release. The signed apt repository is the apt-repo branch."
