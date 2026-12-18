@@ -28,6 +28,12 @@ const maxEnrollBytes = 4 << 10
 // New returns the HTTP handler. log receives operational lines and no secrets.
 // Session cookies are always Secure.
 func New(st *store.Store, pol Policy, log io.Writer) http.Handler {
+	return NewPublic(st, pol, log, "")
+}
+
+// NewPublic is New with the browser host from SPM_PUBLIC_URL.
+// An empty publicHost compares CSRF Origin to the request Host.
+func NewPublic(st *store.Store, pol Policy, log io.Writer, publicHost string) http.Handler {
 	if log == nil {
 		log = io.Discard
 	}
@@ -42,7 +48,7 @@ func New(st *store.Store, pol Policy, log io.Writer) http.Handler {
 			return ""
 		}
 		return label
-	}, log).Mount(mux)
+	}, log, publicHost).Mount(mux)
 	return mux
 }
 
