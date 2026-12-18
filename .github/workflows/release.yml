@@ -173,7 +173,9 @@ jobs:
             git worktree add --detach "$pub" origin/apt-repo
           else
             tree=$(printf '' | git mktree)
-            commit=$(git commit-tree "$tree" -m "apt repo")
+            commit=$(git -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+              -c user.name="github-actions[bot]" \
+              commit-tree "$tree" -m "apt repo")
             git branch apt-repo "$commit"
             git worktree add "$pub" apt-repo
           fi
