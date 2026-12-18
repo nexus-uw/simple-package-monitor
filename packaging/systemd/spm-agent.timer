@@ -3,8 +3,7 @@ Description=Periodic package status report
 Documentation=https://github.com/nexus-uw/simple-package-monitor
 
 [Timer]
-OnBootSec=15min
-OnUnitActiveSec=6h
+OnCalendar=*-*-* 00/6:00:00
 RandomizedDelaySec=30min
 Persistent=true
 Unit=spm-agent.service

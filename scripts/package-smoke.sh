@@ -80,7 +80,7 @@ grep -q "^CapabilityBoundingSet=$" /usr/lib/systemd/system/spm-agent.service
 grep -q "^RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX" /usr/lib/systemd/system/spm-agent.service
 grep -q "^SystemCallFilter=@system-service" /usr/lib/systemd/system/spm-agent.service
 grep -q "^MemoryDenyWriteExecute=yes" /usr/lib/systemd/system/spm-agent.service
-grep -q "^OnUnitActiveSec=6h" /usr/lib/systemd/system/spm-agent.timer
+grep -q "^OnCalendar=\*-\*-\* 00/6:00:00" /usr/lib/systemd/system/spm-agent.timer
 grep -q "^RandomizedDelaySec=30min" /usr/lib/systemd/system/spm-agent.timer
 grep -q "^Persistent=true" /usr/lib/systemd/system/spm-agent.timer
 grep -q "^disable spm-agent.timer" /usr/lib/systemd/system-preset/50-spm-agent.preset
