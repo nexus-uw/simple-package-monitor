@@ -16,7 +16,43 @@ chmod 0750 /etc/spm
 chown root:spm /etc/spm/agent.conf
 chmod 0640 /etc/spm/agent.conf
 
+# enrolled succeeds when agent.conf has a non-empty token, as enroll writes it.
+enrolled() {
+	[ -f /etc/spm/agent.conf ] || return 1
+	awk '
+	{
+		line = $0
+		sub(/^[ \t]+/, "", line)
+		if (line == "" || line ~ /^#/) next
+		if (line ~ /^token[ \t]*=/) {
+			sub(/^token[ \t]*=[ \t]*/, "", line)
+			sub(/[ \t]+$/, "", line)
+			if (line ~ /^""$/ || line ~ /^'\'''\''$/) next
+			if (line != "") found = 1
+		}
+	}
+	END { exit found ? 0 : 1 }
+	' /etc/spm/agent.conf
+}
+
 if [ "${1:-}" = "configure" ]; then
-	echo "spm-agent: installed as the unprivileged spm user." >&2
-	echo "spm-agent: the timer is not enabled until this host is enrolled." >&2
+	systemd=0
+	if [ -d /run/systemd/system ] && command -v systemctl >/dev/null 2>&1; then
+		systemd=1
+		systemctl daemon-reload >/dev/null 2>&1 || true
+	fi
+
+	if enrolled; then
+		# Earlier packages disabled the timer in prerm on upgrade. An enrolled
+		# host should have it enabled, so restore it.
+		if [ "$systemd" = 1 ]; then
+			if systemctl is-enabled --quiet spm-agent.timer >/dev/null 2>&1; then
+				systemctl try-restart spm-agent.timer >/dev/null 2>&1 || true
+			else
+				systemctl enable --now spm-agent.timer >/dev/null 2>&1 || true
+			fi
+		fi
+	elif [ -z "${2:-}" ]; then
+		echo "spm-agent: installed. Run 'spm-agent enroll' as root to enroll this host and enable spm-agent.timer." >&2
+	fi
 fi

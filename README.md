@@ -69,6 +69,24 @@ sudo spm-agent enroll --server https://spm.example --code CODE
 
 The report includes pending changes from `apt-get -s upgrade` and packages that only `apt-get -s dist-upgrade` would change (`held_back`, for example a new kernel image). Both are simulations: package state is unchanged and package lists are not refreshed. It also includes whether each change comes from a suite ending in `-security`, reboot-required state, OS release, the running and newest installed kernel, and the newest mtime under `/var/lib/apt/lists`. `apt-daily.timer` is what refreshes those lists.
 
+## Debug the agent
+
+Run these on the monitored host.
+
+```
+systemctl status spm-agent.timer
+systemctl list-timers spm-agent.timer
+systemctl status spm-agent.service
+journalctl -u spm-agent.service -n 50 --no-pager
+sudo systemctl start spm-agent.service
+journalctl -u spm-agent.service -n 20 --no-pager
+sudo stat -c '%a %U:%G %n' /etc/spm /etc/spm/agent.conf
+sudo grep -c '^token=.' /etc/spm/agent.conf
+sudo systemctl enable --now spm-agent.timer
+```
+
+The timer should be `enabled` and `active (waiting)` on an enrolled host. `spm-agent.service` is a oneshot, so it is `inactive (dead)` between runs unless the last run failed. `systemctl start spm-agent.service` runs one check-in now; the journal shows the result. `/etc/spm` should be `750 root:spm` and `/etc/spm/agent.conf` `640 root:spm`. `grep -c` prints `1` when enroll has written a token, without printing the token. If the timer is disabled on an enrolled host, the last command enables and starts it again.
+
 ## Test
 
 `make test` runs the unit tests. The upgrade parser is checked against captured `apt-get -s upgrade` output from Debian 12, Debian 13, Ubuntu 22.04, and Ubuntu 24.04.
