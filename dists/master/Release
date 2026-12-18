@@ -1,0 +1,32 @@
+Architectures: amd64 arm64
+Codename: master
+Components: main
+Date: Fri, 18 Dec 2026 04:37:32 +0000
+Description: spm-agent
+Label: spm
+Origin: spm
+Suite: master
+MD5Sum:
+ c37e97905fc36d29ef08ea8409fad41b              159 Release
+ 551694f658525e68bdbe94138b99a91e              992 main/binary-amd64/Packages
+ 4b0fd6cca26c4cdb0728bde78518ae78              650 main/binary-amd64/Packages.gz
+ 9094e6f4400dba05af2df42797f77f9c              992 main/binary-arm64/Packages
+ 564d22bfdc62aa4197ced81e171bb100              653 main/binary-arm64/Packages.gz
+SHA1:
+ 7897b3172da40a9c1db7add0c7f1f5e508b530ed              159 Release
+ fcefc5754c2629c8e596710bf93c78c858f7dde5              992 main/binary-amd64/Packages
+ 934d17a76e57932c424960bd4962adbfe0499f10              650 main/binary-amd64/Packages.gz
+ bc4f5fa28f559e7e5fd705fe1aad3b79feaac919              992 main/binary-arm64/Packages
+ e313e792a47527387ba1c31c8b2d776f44f05219              653 main/binary-arm64/Packages.gz
+SHA256:
+ 9dbf533ce2675fb269452df817291b782417ec54be4567cbaaf0edd57ad17a99              159 Release
+ 2dbc82c9524a32cbfec4def0b7b7e889123b5bc2945505d7c3f171566aac0b6d              992 main/binary-amd64/Packages
+ c1811f0c0a8da3a848e4fd02da43f6456d5b0f1fb772ad2e2b576f1dd659c390              650 main/binary-amd64/Packages.gz
+ 95be609e35bea2a142eafbb7dabe9d7d2ec3dcfeb162a208ff879efacade2fe2              992 main/binary-arm64/Packages
+ 1f5377d8af6d5665f238731182fabb8448268dcb94fead562963d5adea543655              653 main/binary-arm64/Packages.gz
+SHA512:
+ 607de54f1d9fdb3ffff659b50d864703603f7a6c677a136996637ec7849c419caf4c1f6488975a56b666fc7a0294c2865b19c0f8a287f3518020138940ea0d8f              159 Release
+ 805ba4fa525dbf82ac0ad1121a51f617c0a568dd8b5c0c6889927dd5b0d081d7ccd8253ad6fcc4e908b77ef12e619697905c46b1682322d87b8539ca783e8764              992 main/binary-amd64/Packages
+ aee9f0101d018d7e8cdee641fec772e6a9cd381ab1ef6190ac168f758d574d8ead35bc6f52da5f272b716df4f4b39bf77c91b0da59c503e6ed90e4eb6cf0e0e6              650 main/binary-amd64/Packages.gz
+ 2a1c3fcde04d432b2d291a0d04ec45937ec03329c46261bcc824d868de9e8877b72ee6e8693c433aa3d706c030adff119ad69c7dc4a0ef954d091ab880ba55e3              992 main/binary-arm64/Packages
+ 27b434fc556589dd98bfa2c2acf61c6031f38f52ab3ca5ecd9eccdc4e813978b4c9827d2b1d69093f3bb797a2f6d1dd28a1951362c3e6e12b43e532150107d6b              653 main/binary-arm64/Packages.gz

@@ -1,0 +1,21 @@
+Package: spm-agent
+Architecture: arm64
+Version: 0.1.0~git24.6e749f0347d1
+Priority: optional
+Section: admin
+Maintainer: Simon Ramsay <nexus-uw@users.noreply.github.com>
+Installed-Size: 6612
+Depends: adduser, apt, systemd
+Filename: pool/main/arm64/spm-agent_0.1.0~git24.6e749f0347d1_arm64.deb
+Size: 2308818
+MD5sum: af004e9373ff2ffccd8fe036dc53134a
+SHA1: de4532102f5255f20af0b4585c103022feaba3c0
+SHA256: cc8d1832e971362a699777ceaea2c35632dd8ecfcc7daa0cc1c1f4938e35aaa2
+SHA512: 5e3e29793898ec2bc365f41b486b2fb7541cc42dc5722fa750cc90c6f663bc807d6c7b0b8762a60e29e815d5adb5a3688bc6800b90baca34776c772043f0273c
+Homepage: https://github.com/nexus-uw/simple-package-monitor
+Description: read-only Debian/Ubuntu package status agent
+ Reports pending package updates to a self-hosted spm server.
+ The agent runs as the unprivileged spm user. It only simulates
+ upgrades and never installs, removes, or refreshes package lists.
+ The systemd timer is installed but not enabled until the host is enrolled.
+
