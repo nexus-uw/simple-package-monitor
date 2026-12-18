@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"crypto/subtle"
 	"encoding/base64"
+	"errors"
 	"net/http"
 	"net/url"
 	"strings"
@@ -14,7 +15,7 @@ const csrfCookie = "spm_csrf"
 
 func (u *UI) csrfAnon(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if !originOK(r) || !u.anonCSRF(r) {
+		if !u.originOK(r) || !u.anonCSRF(r) {
 			http.Error(w, "forbidden", http.StatusForbidden)
 			return
 		}
@@ -24,7 +25,7 @@ func (u *UI) csrfAnon(next http.HandlerFunc) http.HandlerFunc {
 
 func (u *UI) csrfSession(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if !originOK(r) {
+		if !u.originOK(r) {
 			http.Error(w, "forbidden", http.StatusForbidden)
 			return
 		}
@@ -60,16 +61,33 @@ func (u *UI) issueCSRF(w http.ResponseWriter) (string, error) {
 	return token, nil
 }
 
-func originOK(r *http.Request) bool {
+func (u *UI) originOK(r *http.Request) bool {
 	origin := strings.TrimSpace(r.Header.Get("Origin"))
 	if origin == "" {
 		return true
 	}
-	u, err := url.Parse(origin)
-	if err != nil || u.Host == "" {
+	parsed, err := url.Parse(origin)
+	if err != nil || parsed.Host == "" {
 		return false
 	}
-	return strings.EqualFold(u.Host, r.Host)
+	if u.publicHost != "" {
+		return strings.EqualFold(parsed.Scheme, "https") && strings.EqualFold(parsed.Host, u.publicHost)
+	}
+	return strings.EqualFold(parsed.Host, r.Host)
+}
+
+// ParsePublicURL checks SPM_PUBLIC_URL. An empty value means unset.
+// A set value must be https, with a host, and no user, query, fragment, or path.
+func ParsePublicURL(raw string) (string, error) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return "", nil
+	}
+	parsed, err := url.Parse(raw)
+	if err != nil || parsed.Host == "" || parsed.User != nil || parsed.RawQuery != "" || parsed.Fragment != "" || (parsed.Path != "" && parsed.Path != "/") || !strings.EqualFold(parsed.Scheme, "https") {
+		return "", errors.New("SPM_PUBLIC_URL must be an https URL with a host and no user, query, fragment, or path")
+	}
+	return parsed.Host, nil
 }
 
 func tokenEqual(a, b string) bool {

@@ -235,6 +235,25 @@ func TestHostRevokeCLI(t *testing.T) {
 	}
 }
 
+func TestPublicURLRejectedAtStartup(t *testing.T) {
+	for _, raw := range []string{"http://spm.example.com", "https://spm.example.com/login"} {
+		getenv := func(k string) string {
+			switch k {
+			case "SPM_DATA_DIR":
+				return t.TempDir()
+			case "SPM_PUBLIC_URL":
+				return raw
+			default:
+				return ""
+			}
+		}
+		var out, errBuf bytes.Buffer
+		if code := run(nil, getenv, &out, &errBuf, context.Background()); code == 0 || !strings.Contains(errBuf.String(), "SPM_PUBLIC_URL") {
+			t.Fatalf("%q exit %d stderr %s", raw, code, errBuf.String())
+		}
+	}
+}
+
 func TestRollupRetentionRejected(t *testing.T) {
 	getenv := func(k string) string {
 		switch k {

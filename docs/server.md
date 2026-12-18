@@ -28,7 +28,7 @@ Version headers follow [versioning.md](versioning.md). `410` is not returned whi
 | `SPM_DATA_DIR` | `/data` |
 | `SPM_LATEST_AGENT_VERSION` | this binary's version |
 | `SPM_MIN_AGENT_VERSION` | unset (every semver is supported) |
-| `SPM_PUBLIC_URL` | unset; setup and reset URLs are then paths |
+| `SPM_PUBLIC_URL` | unset; setup and reset URLs are paths, and CSRF uses the request Host. When set, an `https://` origin for those URLs and for CSRF |
 | `SPM_NTFY_URL` | unset; ntfy alerts stay off |
 | `SPM_NTFY_TOKEN` | unset; sent as `Authorization: Bearer` when set, and never logged |
 | `SPM_ALERT_STALE_HOURS` | 12, the same window the fleet uses for stale hosts |

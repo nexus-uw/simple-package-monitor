@@ -23,26 +23,29 @@ const sessionCookie = "spm_session"
 
 // UI serves login, logout, and the one-time password pages.
 type UI struct {
-	st     *store.Store
-	tmpl   *template.Template
-	status func(string) string
-	log    io.Writer
-	now    func() time.Time
-	locks  *gate
+	st         *store.Store
+	tmpl       *template.Template
+	status     func(string) string
+	log        io.Writer
+	now        func() time.Time
+	locks      *gate
+	publicHost string
 }
 
 // New parses templates. Session cookies are always Secure.
 // status returns "", "outdated", or "unsupported" for an agent version.
-func New(st *store.Store, status func(string) string, log io.Writer) *UI {
+// publicHost is the browser host from SPM_PUBLIC_URL. Empty uses the request Host.
+func New(st *store.Store, status func(string) string, log io.Writer, publicHost string) *UI {
 	if log == nil {
 		log = io.Discard
 	}
 	u := &UI{
-		st:     st,
-		tmpl:   template.Must(template.ParseFS(files, "page.html")),
-		status: status,
-		log:    log,
-		now:    time.Now,
+		st:         st,
+		tmpl:       template.Must(template.ParseFS(files, "page.html")),
+		status:     status,
+		log:        log,
+		now:        time.Now,
+		publicHost: publicHost,
 	}
 	u.locks = newGate(func() time.Time { return u.now() })
 	return u
