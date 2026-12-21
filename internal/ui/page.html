@@ -39,6 +39,7 @@ th, td { text-align: left; padding: 0.3rem 0.5rem; border-bottom: 1px solid #ccc
 .trend table.weekly td:first-child, .trend table.weekly th:first-child { text-align: left; }
 pre { background: #f6f6f6; border: 1px solid #ccc; padding: 0.6rem; overflow-x: auto; }
 code { font-family: monospace; }
+.uu { overflow-wrap: anywhere; }
 .life { white-space: nowrap; }
 .life.ok { background: #dcf3e1; color: #14532d; }
 .life.warn { background: #fbeecb; color: #6b4a00; }
@@ -117,7 +118,7 @@ code { font-family: monospace; }
 {{define "host"}}
 {{template "shell-start" .}}
 <p><a href="/">Fleet</a></p>
-<p>Unattended-upgrades: {{.Host.Unattended}}</p>
+<p class="uu">Unattended-upgrades: {{.Host.Unattended}}</p>
 {{template "trend" .}}
 {{if not .Host.Reported}}
 <p>{{.Host.DisplayName}} has not reported yet.</p>

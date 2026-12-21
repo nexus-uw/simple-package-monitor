@@ -676,3 +676,69 @@ func sessionCookie(resp *http.Response) bool {
 	}
 	return false
 }
+
+func TestHostUnattendedOriginsExpanded(t *testing.T) {
+	ts, client, st := testServer(t)
+	ctx := context.Background()
+	hash, err := auth.Hash("correct horse battery")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.AddUser(ctx, "ada", hash); err != nil {
+		t.Fatal(err)
+	}
+	origins := []string{
+		"${distro_id}:${distro_codename}",
+		"${distro_id}:${distro_codename}-security",
+		"${distro_id}ESMApps:${distro_codename}-apps-security",
+		"${distro_id}ESM:${distro_codename}-infra-security",
+	}
+	hosts := []struct {
+		name string
+		os   report.OS
+		want string
+	}{
+		{"noble", report.OS{ID: "ubuntu", VersionID: "24.04", PrettyName: "Ubuntu 24.04.4 LTS", VersionCodename: "noble"},
+			"origins Ubuntu:noble, Ubuntu:noble-security, UbuntuESMApps:noble-apps-security, UbuntuESM:noble-infra-security"},
+		{"oldagent", report.OS{ID: "ubuntu", VersionID: "24.04"},
+			"origins Ubuntu:noble, Ubuntu:noble-security, UbuntuESMApps:noble-apps-security, UbuntuESM:noble-infra-security"},
+		{"trixie", report.OS{ID: "debian", VersionID: "13"},
+			"origins Debian:trixie, Debian:trixie-security, DebianESMApps:trixie-apps-security, DebianESM:trixie-infra-security"},
+		{"unknown", report.OS{ID: "ubuntu", VersionID: "99.04"},
+			"origins Ubuntu:${distro_codename}, Ubuntu:${distro_codename}-security"},
+	}
+	for _, h := range hosts {
+		token, err := st.AddHost(ctx, h.name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		host, err := st.Authenticate(ctx, token)
+		if err != nil {
+			t.Fatal(err)
+		}
+		rep := report.New("0.1.0~git29", time.Now().UTC())
+		rep.Host.Hostname = h.name
+		rep.Host.OS = h.os
+		rep.Unattended = &report.Unattended{Installed: true, Enabled: true, Origins: origins}
+		if err := st.SaveReport(ctx, host.ID, rep, []byte("{}"), store.Seen{}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	resp := post(t, client, ts.URL+"/login", withCSRF(t, client, ts.URL+"/login", url.Values{"username": {"ada"}, "password": {"correct horse battery"}}))
+	resp.Body.Close()
+	for _, h := range hosts {
+		detail := readAll(t, get(t, client, ts.URL+"/hosts/"+h.name))
+		if !strings.Contains(detail, h.want) {
+			t.Errorf("%s: missing %q\n%s", h.name, h.want, detail)
+		}
+		if h.name != "unknown" && strings.Contains(detail, "${distro_") {
+			t.Errorf("%s: unexpanded placeholder\n%s", h.name, detail)
+		}
+		if !strings.Contains(detail, "<p class=\"uu\">Unattended-upgrades: ") || !strings.Contains(detail, ".uu { overflow-wrap: anywhere; }") {
+			t.Errorf("%s: missing wrapping class\n%s", h.name, detail)
+		}
+		if strings.Contains(detail, "<script") {
+			t.Errorf("%s: has script", h.name)
+		}
+	}
+}
