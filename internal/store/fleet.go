@@ -16,6 +16,20 @@ type FleetHost struct {
 	LastSeen     time.Time
 	// Unattended is "", "off", or "not installed".
 	Unattended string
+	// MaxSeverity is the highest known severity among pending security
+	// packages: critical, high, medium, low, or unknown. Empty when none
+	// of them has been checked.
+	MaxSeverity string
+	// CriticalCount and HighCount count pending security packages whose
+	// highest severity is critical or high.
+	CriticalCount int
+	HighCount     int
+	// KEVCount counts pending security packages with at least one CVE in
+	// the CISA Known Exploited Vulnerabilities catalog.
+	KEVCount int
+	// Checked is true when at least one pending security package has
+	// cached vulnerability data.
+	Checked bool
 	OSInfo
 }
 
@@ -65,5 +79,11 @@ func (s *Store) ListFleet(ctx context.Context) ([]FleetHost, error) {
 	if out == nil {
 		out = []FleetHost{}
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if err := s.enrichFleet(ctx, out); err != nil {
+		return nil, err
+	}
+	return out, nil
 }

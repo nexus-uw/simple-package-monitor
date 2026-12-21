@@ -21,6 +21,7 @@ import (
 	"github.com/nexus-uw/simple-package-monitor/internal/server"
 	"github.com/nexus-uw/simple-package-monitor/internal/store"
 	"github.com/nexus-uw/simple-package-monitor/internal/ui"
+	"github.com/nexus-uw/simple-package-monitor/internal/vuln"
 )
 
 func main() {
@@ -84,7 +85,8 @@ func usage(w io.Writer) {
 	fmt.Fprintf(w, "SPM_NTFY_TOKEN is an optional bearer token and is not logged.\n")
 	fmt.Fprintf(w, "SPM_ALERT_STALE_HOURS defaults to 12. SPM_ALERT_PATCH_DAYS defaults to 7.\n")
 	fmt.Fprintf(w, "ROLLUP_RETENTION_DAYS defaults to 400 and must be at least 90.\n")
-	fmt.Fprintf(w, "SPM_PUBLIC_URL is the https browser origin when a proxy rewrites Host.\n\n")
+	fmt.Fprintf(w, "SPM_PUBLIC_URL is the https browser origin when a proxy rewrites Host.\n")
+	fmt.Fprintf(w, "SPM_VULN_SYNC defaults to on: OSV.dev severity and CISA KEV lookups. Set off when offline.\n\n")
 	fmt.Fprintf(w, "  spm-server --version       print the version and exit\n")
 	fmt.Fprintf(w, "  spm-server healthcheck     GET local /healthz and exit 0 on 200 ok\n")
 	fmt.Fprintf(w, "  spm-server host add <name> print a one-time host token\n")
@@ -140,6 +142,14 @@ func serve(ctx context.Context, getenv func(string) string, addr string, stderr 
 		return 1
 	}
 	store.StartTrends(ctx, st, keep, stderr)
+	vulnSync, err := vuln.Enabled(getenv("SPM_VULN_SYNC"))
+	if err != nil {
+		fmt.Fprintf(stderr, "spm-server: %s\n", err)
+		return 1
+	}
+	if vulnSync {
+		vuln.Start(ctx, st, stderr)
+	}
 	ln, err := net.Listen("tcp", addr)
 	if err != nil {
 		fmt.Fprintf(stderr, "spm-server: %s\n", err)

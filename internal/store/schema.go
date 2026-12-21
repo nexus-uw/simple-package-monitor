@@ -128,4 +128,35 @@ ALTER TABLE hosts ADD COLUMN host_virtualization TEXT NOT NULL DEFAULT '';
 ALTER TABLE hosts ADD COLUMN os_version_codename TEXT NOT NULL DEFAULT '';
 ALTER TABLE hosts ADD COLUMN os_pretty_name TEXT NOT NULL DEFAULT '';
 `,
+	`
+CREATE TABLE IF NOT EXISTS kev_cves (
+	cve_id TEXT PRIMARY KEY,
+	date_added TEXT NOT NULL DEFAULT '',
+	updated_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS pkg_vulns (
+	ecosystem TEXT NOT NULL,
+	pkg_name TEXT NOT NULL,
+	installed_version TEXT NOT NULL,
+	max_severity TEXT NOT NULL,
+	kev INTEGER NOT NULL DEFAULT 0,
+	cves_json TEXT NOT NULL,
+	fetched_at INTEGER NOT NULL,
+	PRIMARY KEY (ecosystem, pkg_name, installed_version)
+);
+
+CREATE TABLE IF NOT EXISTS pkg_sources (
+	ecosystem TEXT NOT NULL,
+	pkg_name TEXT NOT NULL,
+	source TEXT NOT NULL,
+	fetched_at INTEGER NOT NULL,
+	PRIMARY KEY (ecosystem, pkg_name)
+);
+
+CREATE TABLE IF NOT EXISTS vuln_sync (
+	name TEXT PRIMARY KEY,
+	synced_at INTEGER NOT NULL
+);
+`,
 }
