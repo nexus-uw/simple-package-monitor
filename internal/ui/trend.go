@@ -13,21 +13,60 @@ import (
 
 const trendDays = 90
 
+// Chart geometry in SVG user units. The plot leaves room on the right so a
+// marker on the newest day is not clipped by the edge.
+const (
+	plotLeft   = 4.0
+	plotRight  = 792.0
+	plotTop    = 8.0
+	plotBottom = 92.0
+	// markerLimit is the most points that each get their own marker; longer
+	// series only mark the newest point so the line stays readable.
+	markerLimit = 31
+)
+
 // Trend is the 90-day block on the fleet and host pages.
 type Trend struct {
 	Empty  bool
 	Charts []Chart
 	Patch  string
+	// Table holds the weekly rollup shown in one disclosure below the charts.
+	Table TrendTable
 }
 
-// Chart is one sparkline or bar chart plus its weekly table.
+// TrendTable is the weekly rollup of every chart, one column per chart.
+type TrendTable struct {
+	Columns []string
+	Rows    []TrendTableRow
+}
+
+// TrendTableRow is one week of the weekly rollup.
+type TrendTableRow struct {
+	Label  string
+	Values []string
+}
+
+// Chart is one line or bar chart.
 type Chart struct {
 	Title  string
 	Aria   string
 	Points string
-	Bars   []Rect
+	// Dots are point markers for line charts.
+	Dots []Dot
+	Bars []Rect
+	// Latest is the newest value, Max the top of the scale, and Start and End
+	// the first and last day of the 90-day window.
+	Latest string
+	Max    string
+	Start  string
+	End    string
 	Value  string
 	Weeks  []WeekRow
+}
+
+// Dot is one SVG point marker.
+type Dot struct {
+	X, Y string
 }
 
 // Rect is one SVG bar.
@@ -60,13 +99,15 @@ func BuildTrend(days []store.TrendDay, samples []float64, open int) Trend {
 		})
 		reboot := series(days, func(d store.TrendDay) float64 { return float64(d.Reboot) })
 		stale := series(days, func(d store.TrendDay) float64 { return float64(d.Stale) })
+		w := newWindow(days)
 		t.Charts = []Chart{
-			lineChart("Pending updates", "pending updates", pending, false),
-			lineChart("Security updates", "pending security updates", security, false),
-			lineChart("Fully patched", "share of hosts fully patched", patched, true),
-			barChart("Reboot", "hosts needing a reboot", reboot),
-			barChart("Stale", "stale hosts", stale),
+			lineChart("Pending updates", "pending updates", pending, false, w),
+			lineChart("Security updates", "pending security updates", security, false, w),
+			lineChart("Fully patched", "share of hosts fully patched", patched, true, w),
+			barChart("Reboot", "hosts needing a reboot", reboot, w),
+			barChart("Stale", "stale hosts", stale, w),
 		}
+		t.Table = weeklyTable(t.Charts)
 	}
 	t.Patch = patchSummary(samples, open)
 	return t
@@ -85,24 +126,112 @@ func series(days []store.TrendDay, value func(store.TrendDay) float64) []point {
 	return out
 }
 
-func lineChart(title, what string, pts []point, percent bool) Chart {
-	return Chart{
-		Title:  title,
-		Aria:   aria(what, pts, percent),
-		Points: linePoints(values(pts)),
-		Value:  title,
-		Weeks:  weeks(pts, percent),
-	}
+// window is the fixed 90-day span the charts plot against, ending on the
+// newest day with data, so sparse history sits at the right ("today") end.
+type window struct {
+	end   time.Time
+	dated bool
+	n     int
 }
 
-func barChart(title, what string, pts []point) Chart {
-	return Chart{
+func newWindow(days []store.TrendDay) window {
+	w := window{n: len(days)}
+	if len(days) == 0 {
+		return w
+	}
+	end, err := time.Parse("2006-01-02", days[len(days)-1].Day)
+	if err != nil {
+		return w
+	}
+	w.end, w.dated = end, true
+	return w
+}
+
+// slot returns the day's index in the window, 0 for the oldest day shown and
+// trendDays-1 for the newest, and the number of slots.
+func (w window) slot(i int, day string) (int, int) {
+	if w.dated {
+		if d, err := time.Parse("2006-01-02", day); err == nil {
+			off := int(math.Round(w.end.Sub(d).Hours() / 24))
+			s := trendDays - 1 - off
+			if s < 0 {
+				s = 0
+			}
+			if s > trendDays-1 {
+				s = trendDays - 1
+			}
+			return s, trendDays
+		}
+	}
+	if w.n < 1 {
+		return 0, 1
+	}
+	return i, w.n
+}
+
+func (w window) labels(pts []point) (string, string) {
+	if len(pts) == 0 {
+		return "", ""
+	}
+	if w.dated {
+		return w.end.AddDate(0, 0, -(trendDays - 1)).Format("Jan 2"), w.end.Format("Jan 2")
+	}
+	return pts[0].day, pts[len(pts)-1].day
+}
+
+func formatValue(v float64, percent bool) string {
+	s := strconv.Itoa(int(math.Round(v)))
+	if percent {
+		s += "%"
+	}
+	return s
+}
+
+func lineChart(title, what string, pts []point, percent bool, w window) Chart {
+	start, end := w.labels(pts)
+	c := Chart{
+		Title:  title,
+		Aria:   aria(what, pts, percent),
+		Points: linePoints(pts, w),
+		Dots:   lineDots(pts, w),
+		Value:  title,
+		Weeks:  weeks(pts, percent),
+		Max:    formatValue(peak(pts), percent),
+		Start:  start,
+		End:    end,
+	}
+	if len(pts) > 0 {
+		c.Latest = formatValue(pts[len(pts)-1].value, percent)
+	}
+	return c
+}
+
+func barChart(title, what string, pts []point, w window) Chart {
+	start, end := w.labels(pts)
+	c := Chart{
 		Title: title,
 		Aria:  aria(what, pts, false),
-		Bars:  barRects(values(pts)),
+		Bars:  barRects(pts, w),
 		Value: title,
 		Weeks: weeks(pts, false),
+		Max:   formatValue(peak(pts), false),
+		Start: start,
+		End:   end,
 	}
+	if len(pts) > 0 {
+		c.Latest = formatValue(pts[len(pts)-1].value, false)
+	}
+	return c
+}
+
+func peak(pts []point) float64 {
+	m := 0.0
+	for _, p := range pts {
+		if p.value > m {
+			m = p.value
+		}
+	}
+	return m
 }
 
 func aria(what string, pts []point, percent bool) string {
@@ -116,82 +245,123 @@ func aria(what string, pts []point, percent bool) string {
 	return fmt.Sprintf("%s, last 90 days, latest %d", what, int(math.Round(latest)))
 }
 
-func values(pts []point) []float64 {
-	out := make([]float64, len(pts))
-	for i, p := range pts {
-		out[i] = p.value
+// scaleMax is the value at the top of the plot; an all-zero series uses 1 so
+// it draws flat on the baseline.
+func scaleMax(pts []point) float64 {
+	if m := peak(pts); m > 0 {
+		return m
 	}
-	return out
+	return 1
 }
 
-func linePoints(vals []float64) string {
-	if len(vals) == 0 {
+func yFor(v, max float64) float64 {
+	if v < 0 {
+		v = 0
+	}
+	return plotBottom - (v/max)*(plotBottom-plotTop)
+}
+
+// lineX returns the x of a day in a line chart, centred in its slot.
+func lineX(w window, i int, day string) float64 {
+	s, n := w.slot(i, day)
+	slot := (plotRight - plotLeft) / float64(n)
+	return plotLeft + (float64(s)+0.5)*slot
+}
+
+func linePoints(pts []point, w window) string {
+	if len(pts) < 2 {
+		// A single day is drawn as a marker only.
 		return ""
 	}
-	max := maxOf(vals)
+	max := scaleMax(pts)
 	var b strings.Builder
-	for i, v := range vals {
+	for i, p := range pts {
 		if i > 0 {
 			b.WriteByte(' ')
 		}
-		x, y := xy(i, len(vals), v, max)
-		fmt.Fprintf(&b, "%.1f,%.1f", x, y)
-		if len(vals) == 1 {
-			fmt.Fprintf(&b, " %.1f,%.1f", x+2, y)
-		}
+		fmt.Fprintf(&b, "%.1f,%.1f", lineX(w, i, p.day), yFor(p.value, max))
 	}
 	return b.String()
 }
 
-func barRects(vals []float64) []Rect {
-	if len(vals) == 0 {
+func lineDots(pts []point, w window) []Dot {
+	if len(pts) == 0 {
 		return nil
 	}
-	max := maxOf(vals)
-	n := len(vals)
-	slot := 178.0 / float64(n)
-	bw := slot - 0.4
-	if bw < 0.4 {
-		bw = slot
+	max := scaleMax(pts)
+	from := len(pts) - 1
+	if len(pts) <= markerLimit {
+		from = 0
 	}
-	out := make([]Rect, len(vals))
-	for i, v := range vals {
-		_, y := xy(i, n, v, max)
-		h := 35 - y
-		if v > 0 && h < 1 {
-			h = 1
-			y = 35 - h
-		}
-		out[i] = Rect{
-			X: fmt.Sprintf("%.1f", 1+float64(i)*slot),
-			Y: fmt.Sprintf("%.1f", y),
-			W: fmt.Sprintf("%.1f", bw),
-			H: fmt.Sprintf("%.1f", h),
-		}
+	out := make([]Dot, 0, len(pts)-from)
+	for i := from; i < len(pts); i++ {
+		out = append(out, Dot{
+			X: fmt.Sprintf("%.1f", lineX(w, i, pts[i].day)),
+			Y: fmt.Sprintf("%.1f", yFor(pts[i].value, max)),
+		})
 	}
 	return out
 }
 
-func xy(i, n int, v, max float64) (float64, float64) {
-	x := 1.0
-	if n > 1 {
-		x = 1 + float64(i)/float64(n-1)*178
+func barRects(pts []point, w window) []Rect {
+	if len(pts) == 0 {
+		return nil
 	}
-	y := 35 - (v/max)*32
-	return x, y
+	max := scaleMax(pts)
+	var out []Rect
+	for i, p := range pts {
+		if p.value <= 0 {
+			// Zero days stay empty; the baseline shows they are zero.
+			continue
+		}
+		s, n := w.slot(i, p.day)
+		slot := (plotRight - plotLeft) / float64(n)
+		bw := slot * 0.7
+		if bw < 2.5 {
+			bw = 2.5
+		}
+		if bw > slot && slot >= 1 {
+			bw = slot
+		}
+		x := plotLeft + (float64(s)+0.5)*slot - bw/2
+		y := yFor(p.value, max)
+		h := plotBottom - y
+		if h < 2 {
+			h = 2
+			y = plotBottom - h
+		}
+		out = append(out, Rect{
+			X: fmt.Sprintf("%.1f", x),
+			Y: fmt.Sprintf("%.1f", y),
+			W: fmt.Sprintf("%.1f", bw),
+			H: fmt.Sprintf("%.1f", h),
+		})
+	}
+	return out
 }
 
-func maxOf(vals []float64) float64 {
-	max := 0.0
-	for _, v := range vals {
-		if v > max {
-			max = v
+// weeklyTable joins the per-chart weekly rows into one table.
+func weeklyTable(charts []Chart) TrendTable {
+	var t TrendTable
+	index := map[string]int{}
+	for _, c := range charts {
+		t.Columns = append(t.Columns, c.Title)
+		for _, wk := range c.Weeks {
+			if _, ok := index[wk.Label]; !ok {
+				index[wk.Label] = len(t.Rows)
+				t.Rows = append(t.Rows, TrendTableRow{Label: wk.Label})
+			}
 		}
 	}
-	if max == 0 {
-		return 1
+	for i := range t.Rows {
+		t.Rows[i].Values = make([]string, len(charts))
 	}
-	return max
+	for j, c := range charts {
+		for _, wk := range c.Weeks {
+			t.Rows[index[wk.Label]].Values[j] = wk.Value
+		}
+	}
+	return t
 }
 
 func weeks(pts []point, percent bool) []WeekRow {

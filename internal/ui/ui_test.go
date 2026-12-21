@@ -363,6 +363,79 @@ func TestTrendChartsRendered(t *testing.T) {
 	}
 }
 
+func TestTrendChartsReadableAndSingleWeeklyTable(t *testing.T) {
+	ts, client, st := testServer(t)
+	ctx := context.Background()
+	hash, err := auth.Hash("correct horse battery")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.AddUser(ctx, "ada", hash); err != nil {
+		t.Fatal(err)
+	}
+	token, err := st.AddHost(ctx, "web1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	host, err := st.Authenticate(ctx, token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rep := report.New("1.0.0", time.Now().UTC())
+	rep.Host.Hostname = "web1"
+	rep.Apt.Packages = []report.Package{{
+		Name: "openssl", Arch: "amd64", Installed: "1", Candidate: "2", Security: true, Origin: "security",
+	}}
+	rep.Apt.PendingCount = 1
+	rep.Apt.SecurityCount = 1
+	rep.RebootRequired.Required = true
+	if err := st.SaveReport(ctx, host.ID, rep, []byte(`{}`), store.Seen{}); err != nil {
+		t.Fatal(err)
+	}
+	resp := post(t, client, ts.URL+"/login", withCSRF(t, client, ts.URL+"/login", url.Values{
+		"username": {"ada"}, "password": {"correct horse battery"},
+	}))
+	resp.Body.Close()
+
+	for _, path := range []string{"/", "/hosts/web1"} {
+		page := readAll(t, get(t, client, ts.URL+path))
+		if n := strings.Count(page, "<svg"); n != 5 {
+			t.Fatalf("%s: got %d charts", path, n)
+		}
+		if n := strings.Count(page, "<details"); n != 1 {
+			t.Fatalf("%s: got %d disclosures, want one weekly table", path, n)
+		}
+		for _, want := range []string{
+			`<svg viewBox="0 0 800 100"`,
+			`<line class="axis"`,
+			`<line class="grid"`,
+			`<circle class="dot"`,
+			`<rect class="bar"`,
+			"<summary>Weekly trend data (last 90 days)</summary>",
+			`<table class="weekly">`,
+			"<th>Week of</th><th>Pending updates</th><th>Security updates</th><th>Fully patched</th><th>Reboot</th><th>Stale</th>",
+			"latest <strong>1</strong>",
+			"aspect-ratio: 8 / 1",
+			"--trend-bar:",
+			"prefers-color-scheme: dark",
+		} {
+			if !strings.Contains(page, want) {
+				t.Fatalf("%s missing %q\n%s", path, want, page)
+			}
+		}
+		// One day of data: one weekly row with the fleet/host values.
+		if !strings.Contains(page, "<td>1</td><td>1</td><td>0%</td><td>1</td><td>0</td>") {
+			t.Fatalf("%s weekly row wrong\n%s", path, page)
+		}
+		for _, bad := range []string{"<script", "http://", "fill: currentColor", "height: 2.4rem", "<summary>Table"} {
+			if strings.Contains(page, bad) {
+				t.Fatalf("%s contains %q", path, bad)
+			}
+		}
+		assertColorScheme(t, page)
+	}
+}
+
 func TestUnattendedLabels(t *testing.T) {
 	ts, client, st := testServer(t)
 	ctx := context.Background()
