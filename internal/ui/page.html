@@ -14,12 +14,29 @@ button.danger { background: #f8d7d7; color: #6b1212; border-color: #a33; }
 table { border-collapse: collapse; width: 100%; }
 th, td { text-align: left; padding: 0.3rem 0.5rem; border-bottom: 1px solid #ccc; }
 .badge { font-size: 0.85em; background: #eee; color: #1c1c1c; padding: 0 0.3rem; }
+.trend {
+  --trend-bg: #fafafa; --trend-border: #d4d4d4; --trend-grid: #dcdcdc;
+  --trend-axis: #8a8a8a; --trend-line: #1d4ed8; --trend-point: #1d4ed8;
+  --trend-bar: #4f6fae; --trend-muted: #555;
+}
 .trend h2 { font-size: 1.1rem; }
-.trend figure { margin: 0.6rem 0; }
-.trend figcaption { font-size: 0.9rem; }
-.trend svg { width: 100%; height: 2.4rem; display: block; }
-.trend svg rect { fill: currentColor; }
-.trend details { font-size: 0.85rem; }
+.trend figure { margin: 0.6rem 0 0.9rem; padding: 0.4rem 0.6rem 0.3rem; border: 1px solid var(--trend-border); border-radius: 4px; background: var(--trend-bg); }
+.trend figcaption { display: flex; justify-content: space-between; gap: 1rem; font-size: 0.9rem; margin-bottom: 0.2rem; }
+.trend .now { color: var(--trend-muted); }
+.trend .now strong { color: inherit; font-weight: 600; }
+.trend .plot { display: flex; align-items: stretch; gap: 0.4rem; }
+.trend .ylabels { display: flex; flex-direction: column; justify-content: space-between; flex: 0 0 auto; min-width: 2.2rem; text-align: right; font-size: 0.75rem; color: var(--trend-muted); padding: 0.1rem 0; }
+.trend svg { flex: 1 1 auto; width: 100%; min-width: 0; height: auto; aspect-ratio: 8 / 1; max-height: 5.5rem; display: block; }
+.trend svg .grid { stroke: var(--trend-grid); stroke-width: 1; }
+.trend svg .axis { stroke: var(--trend-axis); stroke-width: 1.25; }
+.trend svg .line { fill: none; stroke: var(--trend-line); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.trend svg .dot { fill: var(--trend-point); stroke: var(--trend-bg); stroke-width: 1.5; }
+.trend svg .bar { fill: var(--trend-bar); }
+.trend .xlabels { display: flex; justify-content: space-between; margin-left: 2.6rem; font-size: 0.75rem; color: var(--trend-muted); }
+.trend details.weekly { font-size: 0.85rem; margin: 0.6rem 0; }
+.trend details.weekly summary { cursor: pointer; }
+.trend table.weekly td, .trend table.weekly th { text-align: right; font-variant-numeric: tabular-nums; }
+.trend table.weekly td:first-child, .trend table.weekly th:first-child { text-align: left; }
 pre { background: #f6f6f6; border: 1px solid #ccc; padding: 0.6rem; overflow-x: auto; }
 code { font-family: monospace; }
 .life { white-space: nowrap; }
@@ -38,6 +55,11 @@ code { font-family: monospace; }
   .life.ok { background: #1f3d27; color: #b9f0c6; }
   .life.warn { background: #4a3a12; color: #ffe1a3; }
   .life.bad { background: #4a2424; color: #ffd0d0; }
+  .trend {
+    --trend-bg: #1b1b1b; --trend-border: #3d3d3d; --trend-grid: #343434;
+    --trend-axis: #7a7a7a; --trend-line: #8fb4ff; --trend-point: #a9c6ff;
+    --trend-bar: #7f9fdc; --trend-muted: #b5b5b5;
+  }
 }
 </style>
 </head>
@@ -134,21 +156,31 @@ code { font-family: monospace; }
 {{else}}
 {{range .Trend.Charts}}
 <figure>
-<figcaption>{{.Title}}</figcaption>
-<svg viewBox="0 0 180 36" role="img" aria-label="{{.Aria}}">
+<figcaption><span>{{.Title}}</span>{{if .Latest}}<span class="now">latest <strong>{{.Latest}}</strong></span>{{end}}</figcaption>
+<div class="plot">
+<div class="ylabels" aria-hidden="true"><span>{{.Max}}</span><span>0</span></div>
+<svg viewBox="0 0 800 100" role="img" aria-label="{{.Aria}}">
 <title>{{.Aria}}</title>
-{{if .Points}}<polyline points="{{.Points}}" fill="none" stroke="currentColor" stroke-width="1.5"></polyline>{{end}}
-{{range .Bars}}<rect x="{{.X}}" y="{{.Y}}" width="{{.W}}" height="{{.H}}"></rect>{{end}}
+<line class="grid" x1="4" y1="8" x2="792" y2="8" vector-effect="non-scaling-stroke"></line>
+<line class="grid" x1="4" y1="50" x2="792" y2="50" vector-effect="non-scaling-stroke"></line>
+<line class="axis" x1="4" y1="92" x2="792" y2="92" vector-effect="non-scaling-stroke"></line>
+{{if .Points}}<polyline class="line" points="{{.Points}}" vector-effect="non-scaling-stroke"></polyline>{{end}}
+{{range .Bars}}<rect class="bar" x="{{.X}}" y="{{.Y}}" width="{{.W}}" height="{{.H}}"></rect>{{end}}
+{{range .Dots}}<circle class="dot" cx="{{.X}}" cy="{{.Y}}" r="4" vector-effect="non-scaling-stroke"></circle>{{end}}
 </svg>
-<details>
-<summary>Table</summary>
-<table>
-<tr><th>Week</th><th>{{.Value}}</th></tr>
-{{range .Weeks}}<tr><td>{{.Label}}</td><td>{{.Value}}</td></tr>{{end}}
-</table>
-</details>
+</div>
+{{if .Start}}<div class="xlabels" aria-hidden="true"><span>{{.Start}}</span><span>{{.End}}</span></div>{{end}}
 </figure>
 {{end}}
+{{with .Trend.Table}}{{if .Rows}}
+<details class="weekly">
+<summary>Weekly trend data (last 90 days)</summary>
+<table class="weekly">
+<tr><th>Week of</th>{{range .Columns}}<th>{{.}}</th>{{end}}</tr>
+{{range .Rows}}<tr><td>{{.Label}}</td>{{range .Values}}<td>{{.}}</td>{{end}}</tr>{{end}}
+</table>
+</details>
+{{end}}{{end}}
 <p>{{.Trend.Patch}}</p>
 {{end}}
 </section>
