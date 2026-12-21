@@ -26,7 +26,7 @@ const sessionCookie = "spm_session"
 type UI struct {
 	st         *store.Store
 	tmpl       *template.Template
-	status     func(string) string
+	agents     AgentPolicy
 	log        io.Writer
 	now        func() time.Time
 	locks      *gate
@@ -34,16 +34,16 @@ type UI struct {
 }
 
 // New parses templates. Session cookies are always Secure.
-// status returns "", "outdated", or "unsupported" for an agent version.
+// agents decides when an agent version is outdated or unsupported.
 // publicHost is the browser host from SPM_PUBLIC_URL. Empty uses the request Host.
-func New(st *store.Store, status func(string) string, log io.Writer, publicHost string) *UI {
+func New(st *store.Store, agents AgentPolicy, log io.Writer, publicHost string) *UI {
 	if log == nil {
 		log = io.Discard
 	}
 	u := &UI{
 		st:         st,
 		tmpl:       template.Must(template.ParseFS(files, "page.html")),
-		status:     status,
+		agents:     agents,
 		log:        log,
 		now:        time.Now,
 		publicHost: publicHost,
@@ -79,6 +79,7 @@ type page struct {
 	AskName      bool
 	CSRF         string
 	Rows         []Row
+	Agents       AgentSummary
 	Host         HostPage
 	Trend        Trend
 	Code         string
@@ -175,12 +176,14 @@ func (u *UI) home(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
 	}
-	rows := BuildFleet(hosts, now, u.status)
+	latest := u.agents.EffectiveLatest(fleetAgentVersions(hosts))
+	rows := BuildFleet(hosts, now, u.agents, latest)
 	u.render(w, http.StatusOK, page{
 		Title:     "Fleet",
 		User:      sess.Name,
 		CSRF:      sess.CSRF,
 		Rows:      rows,
+		Agents:    agentSummary(rows, latest),
 		Trend:     trend,
 		KEVBanner: KEVBanner(rows),
 	}, "home")
@@ -220,8 +223,17 @@ func (u *UI) host(w http.ResponseWriter, r *http.Request) {
 		if !view.LastSeen.After(now.Add(-store.StaleAfter)) {
 			pageHost.Stale = true
 		}
-		if view.AgentVersion != "" && u.status != nil {
-			pageHost.AgentStatus = u.status(view.AgentVersion)
+		if view.AgentVersion != "" {
+			latest, err := u.latestForHost(r, view.AgentVersion)
+			if err != nil {
+				http.Error(w, "internal error", http.StatusInternalServerError)
+				return
+			}
+			pageHost.AgentStatus = u.agents.status(view.AgentVersion, latest)
+			pageHost.AgentBadge = agentBadge(pageHost.AgentStatus, latest)
+			if pageHost.AgentStatus != "" {
+				pageHost.LatestAgentVersion = latest
+			}
 		}
 	}
 	pageHost.Unattended = unattendedText(view)
@@ -276,6 +288,20 @@ func expandOrigins(origins []string, os store.OSInfo) []string {
 		out = append(out, o)
 	}
 	return out
+}
+
+// latestForHost returns the effective latest agent version for the host page.
+// When the policy is not explicit, it also looks at every host in the fleet.
+func (u *UI) latestForHost(r *http.Request, version string) (string, error) {
+	reported := []string{version}
+	if !u.agents.LatestExplicit {
+		hosts, err := u.st.ListFleet(r.Context())
+		if err != nil {
+			return "", err
+		}
+		reported = append(reported, fleetAgentVersions(hosts)...)
+	}
+	return u.agents.EffectiveLatest(reported), nil
 }
 
 func unattendedText(v store.HostView) string {

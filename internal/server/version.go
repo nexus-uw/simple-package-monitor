@@ -13,6 +13,10 @@ import (
 type Policy struct {
 	Latest string
 	Min    string
+	// LatestExplicit is true when SPM_LATEST_AGENT_VERSION was set.
+	// When false, Latest is this binary's version and the UI may raise the
+	// latest agent version to the newest agent version any host reports.
+	LatestExplicit bool
 }
 
 // PolicyFromEnv reads SPM_LATEST_AGENT_VERSION and SPM_MIN_AGENT_VERSION.
@@ -26,7 +30,8 @@ func PolicyFromEnv(getenv func(string) string, self string) (Policy, error) {
 	if err != nil {
 		return Policy{}, err
 	}
-	return Policy{Latest: latest, Min: min}, nil
+	_, explicit := lookup(getenv, "SPM_LATEST_AGENT_VERSION")
+	return Policy{Latest: latest, Min: min, LatestExplicit: explicit}, nil
 }
 
 func versionEnv(getenv func(string) string, key, fallback string) (string, error) {

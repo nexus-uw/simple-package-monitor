@@ -15,15 +15,19 @@ type HostPage struct {
 	Arch         string
 	AgentVersion string
 	AgentStatus  string
-	LastReport   string
-	Stale        bool
-	Reported     bool
-	Reboot       bool
-	Packages     []HostPkg
-	Unattended   string
-	HostType     string
-	Lifecycle    LifeBadge
-	KEVBanner    string
+	AgentBadge   AgentBadge
+	// LatestAgentVersion is the effective latest agent version, set when
+	// AgentStatus is non-empty.
+	LatestAgentVersion string
+	LastReport         string
+	Stale              bool
+	Reported           bool
+	Reboot             bool
+	Packages           []HostPkg
+	Unattended         string
+	HostType           string
+	Lifecycle          LifeBadge
+	KEVBanner          string
 }
 
 // HostPkg is one pending package on the host page.
@@ -47,6 +51,7 @@ type Row struct {
 	Security     int
 	AgentVersion string
 	AgentStatus  string
+	AgentBadge   AgentBadge
 	Stale        bool
 	Never        bool
 	Unattended   string
@@ -59,8 +64,8 @@ type Row struct {
 }
 
 // BuildFleet marks stale hosts and sorts worst-first.
-// status returns "", "outdated", or "unsupported".
-func BuildFleet(hosts []store.FleetHost, now time.Time, status func(string) string) []Row {
+// latest is the effective latest agent version.
+func BuildFleet(hosts []store.FleetHost, now time.Time, pol AgentPolicy, latest string) []Row {
 	rows := make([]Row, 0, len(hosts))
 	for _, h := range hosts {
 		row := Row{
@@ -93,8 +98,9 @@ func BuildFleet(hosts []store.FleetHost, now time.Time, status func(string) stri
 				row.Stale = true
 			}
 		}
-		if h.AgentVersion != "" && status != nil {
-			row.AgentStatus = status(h.AgentVersion)
+		if h.AgentVersion != "" {
+			row.AgentStatus = pol.status(h.AgentVersion, latest)
+			row.AgentBadge = agentBadge(row.AgentStatus, latest)
 		}
 		rows = append(rows, row)
 	}
@@ -152,4 +158,13 @@ func relative(d time.Duration) string {
 		return fmt.Sprintf("%dh ago", int(d.Hours()))
 	}
 	return fmt.Sprintf("%dd ago", int(d.Hours()/24))
+}
+
+// fleetAgentVersions lists the agent versions hosts have reported.
+func fleetAgentVersions(hosts []store.FleetHost) []string {
+	versions := make([]string, 0, len(hosts))
+	for _, h := range hosts {
+		versions = append(versions, h.AgentVersion)
+	}
+	return versions
 }

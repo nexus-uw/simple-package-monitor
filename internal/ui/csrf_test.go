@@ -68,7 +68,7 @@ func loginServer(t *testing.T, publicHost string) (*httptest.Server, *http.Clien
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { st.Close() })
-	u := New(st, func(string) string { return "" }, nil, publicHost)
+	u := New(st, AgentPolicy{}, nil, publicHost)
 	mux := http.NewServeMux()
 	u.Mount(mux)
 	ts := httptest.NewTLSServer(mux)

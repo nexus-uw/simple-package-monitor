@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/nexus-uw/simple-package-monitor/internal/lifecycle"
+	"github.com/nexus-uw/simple-package-monitor/internal/semver"
 	"github.com/nexus-uw/simple-package-monitor/internal/store"
 )
 
@@ -30,7 +31,88 @@ var ErrBadInput = errors.New("invalid input")
 type Service struct {
 	st     *store.Store
 	status func(string) string
-	now    func() time.Time
+	// fleetLatest, when set, makes version_status follow the UI rule: when
+	// SPM_LATEST_AGENT_VERSION is unset, the newest agent version any host
+	// reports counts as latest if it is newer than the server's own version.
+	fleetLatest *FleetLatestPolicy
+	now         func() time.Time
+}
+
+// FleetLatestPolicy is the agent version policy used with the fleet-max
+// fallback. It mirrors the policy the UI reports against.
+type FleetLatestPolicy struct {
+	Latest         string
+	Min            string
+	LatestExplicit bool
+}
+
+// UseFleetLatest makes version_status use pol with the fleet-max fallback
+// instead of the Status function passed to NewService.
+func (s *Service) UseFleetLatest(pol FleetLatestPolicy) {
+	s.fleetLatest = &pol
+}
+
+// effectiveLatest returns the agent version treated as latest. An explicit
+// SPM_LATEST_AGENT_VERSION is used as is. Otherwise it is the newer of
+// Latest and the newest valid version reported by any host in fleet.
+func (p FleetLatestPolicy) effectiveLatest(fleet []store.FleetHost) string {
+	latest := p.Latest
+	if p.LatestExplicit || latest == "" || !semver.Valid(latest) {
+		return latest
+	}
+	for _, h := range fleet {
+		v := h.AgentVersion
+		if v == "" || !semver.Valid(v) {
+			continue
+		}
+		if c, err := semver.Compare(v, latest); err == nil && c > 0 {
+			latest = v
+		}
+	}
+	return latest
+}
+
+// statusFor returns "", "outdated", or "unsupported" for version.
+// Unsupported wins over outdated.
+func (p FleetLatestPolicy) statusFor(version, latest string) string {
+	if version == "" || !semver.Valid(version) {
+		return ""
+	}
+	if p.Min != "" {
+		if c, err := semver.Compare(version, p.Min); err == nil && c < 0 {
+			return "unsupported"
+		}
+	}
+	if latest != "" {
+		if c, err := semver.Compare(version, latest); err == nil && c < 0 {
+			return "outdated"
+		}
+	}
+	return ""
+}
+
+// fleetVersions loads the fleet when the fleet-max fallback can apply.
+func (s *Service) fleetVersions(ctx context.Context) ([]store.FleetHost, error) {
+	if s.fleetLatest == nil || s.fleetLatest.LatestExplicit {
+		return nil, nil
+	}
+	return s.st.ListFleet(ctx)
+}
+
+// versionStatus returns the version status for one agent version. fleet is
+// the fleet loaded by fleetVersions (nil when not needed).
+func (s *Service) versionStatus(version string, fleet []store.FleetHost) string {
+	if version == "" {
+		return ""
+	}
+	if s.fleetLatest != nil {
+		p := *s.fleetLatest
+		return p.statusFor(version, p.effectiveLatest(fleet))
+	}
+	if s.status != nil {
+		return s.status(version)
+	}
+	return ""
 }
 
 // NewService creates a shared read-only query service.
@@ -243,10 +325,11 @@ func (s *Service) GetHost(ctx context.Context, host string) (HostDetail, error) 
 	}
 	now := s.now().UTC()
 	stale, state, lastSeen := hostTiming(v.LastSeen, now)
-	var verStatus string
-	if v.AgentVersion != "" && s.status != nil {
-		verStatus = s.status(v.AgentVersion)
+	fleet, err := s.fleetVersions(ctx)
+	if err != nil {
+		return HostDetail{}, err
 	}
+	verStatus := s.versionStatus(v.AgentVersion, fleet)
 	pkgs := make([]Package, 0, len(v.Packages))
 	var secCount, kevCount int
 	var maxSev string
@@ -413,10 +496,7 @@ func (s *Service) allHosts(ctx context.Context) ([]HostSummary, error) {
 	out := make([]HostSummary, 0, len(fleet))
 	for _, h := range fleet {
 		stale, state, lastSeen := hostTiming(h.LastSeen, now)
-		verStatus := ""
-		if h.AgentVersion != "" && s.status != nil {
-			verStatus = s.status(h.AgentVersion)
-		}
+		verStatus := s.versionStatus(h.AgentVersion, fleet)
 		maxSev := ""
 		if h.Security > 0 {
 			maxSev = h.MaxSeverity
