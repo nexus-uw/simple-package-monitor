@@ -87,6 +87,15 @@ sudo systemctl enable --now spm-agent.timer
 
 The timer should be `enabled` and `active (waiting)` on an enrolled host. `spm-agent.service` is a oneshot, so it is `inactive (dead)` between runs unless the last run failed. `systemctl start spm-agent.service` runs one check-in now; the journal shows the result. `/etc/spm` should be `750 root:spm` and `/etc/spm/agent.conf` `640 root:spm`. `grep -c` prints `1` when enroll has written a token, without printing the token. If the timer is disabled on an enrolled host, the last command enables and starts it again.
 
+The `.deb` installs an AppArmor profile at `/etc/apparmor.d/spm-agent`. Only `spm-agent.service` applies it, so `sudo spm-agent enroll` stays unconfined. The profile is in complain mode: accesses outside its allow-list are logged, not blocked. On the monitored host, check for those after a few timer runs:
+
+```
+sudo journalctl -k --grep='apparmor=.*spm-agent'
+sudo dmesg | grep apparmor | grep spm-agent
+```
+
+In complain mode they show as `apparmor="ALLOWED"`. When none are unexpected, `sudo aa-enforce /etc/apparmor.d/spm-agent` switches the profile to enforcing.
+
 ## Test
 
 `make test` runs the unit tests. The upgrade parser is checked against captured `apt-get -s upgrade` output from Debian 12, Debian 13, Ubuntu 22.04, and Ubuntu 24.04.

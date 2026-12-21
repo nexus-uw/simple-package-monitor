@@ -1,6 +1,17 @@
 #!/bin/sh
 set -eu
 
+case "${1:-}" in
+remove|purge)
+	# Unload the AppArmor profile when AppArmor is active. On upgrade dpkg
+	# calls postrm with "upgrade", and the new package reloads it.
+	if [ -d /sys/kernel/security/apparmor ] && command -v apparmor_parser >/dev/null 2>&1 &&
+		[ -f /etc/apparmor.d/spm-agent ]; then
+		apparmor_parser -R /etc/apparmor.d/spm-agent >/dev/null 2>&1 || true
+	fi
+	;;
+esac
+
 if [ "${1:-}" != "purge" ]; then
 	exit 0
 fi
