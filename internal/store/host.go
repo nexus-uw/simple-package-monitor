@@ -26,6 +26,7 @@ type HostView struct {
 	UUEnabled    bool
 	UUReboot     bool
 	UUOrigins    string
+	OSInfo
 }
 
 // HostViewByName returns a host that still has an active token.
@@ -38,13 +39,15 @@ func (s *Store) HostViewByName(ctx context.Context, name string) (HostView, erro
 	var uuKnown, uuInst, uuEn, uuReboot int
 	err := s.db.QueryRowContext(ctx, `
 		SELECT h.id, h.name, h.hostname, h.agent_version, h.os_id, h.os_version_id, h.arch, h.last_seen,
-		       h.uu_known, h.uu_installed, h.uu_enabled, h.uu_reboot, h.uu_origins
+		       h.uu_known, h.uu_installed, h.uu_enabled, h.uu_reboot, h.uu_origins,
+		       h.os_id, h.os_version_codename, h.os_pretty_name, h.host_environment, h.host_virtualization
 		FROM hosts h
 		WHERE h.name = ? AND EXISTS (
 			SELECT 1 FROM host_tokens t
 			WHERE t.host_id = h.id AND t.revoked_at IS NULL
 		)`, name).Scan(&id, &v.Name, &v.Hostname, &v.AgentVersion, &osID, &osVer, &v.Arch, &last,
-		&uuKnown, &uuInst, &uuEn, &uuReboot, &v.UUOrigins)
+		&uuKnown, &uuInst, &uuEn, &uuReboot, &v.UUOrigins,
+		&v.OSID, &v.OSCodename, &v.OSPretty, &v.Environment, &v.Virtualization)
 	v.UUKnown = uuKnown != 0
 	v.UUInstalled = uuInst != 0
 	v.UUEnabled = uuEn != 0
@@ -59,6 +62,7 @@ func (s *Store) HostViewByName(ctx context.Context, name string) (HostView, erro
 		v.LastSeen = time.UnixMilli(last.Int64).UTC()
 		v.Reported = true
 	}
+	v.OSVersionID = osVer
 	v.OS = stringsTrim(osID, osVer)
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT name, installed, candidate, security
@@ -106,6 +110,9 @@ func (s *Store) HostViewByName(ctx context.Context, name string) (HostView, erro
 	} else if !errors.Is(err, sql.ErrNoRows) {
 		return HostView{}, err
 	}
+	if v.OSPretty != "" {
+		v.OS = v.OSPretty
+	}
 	return v, nil
 }
 
@@ -117,4 +124,15 @@ func stringsTrim(id, ver string) string {
 		return id
 	}
 	return id + " " + ver
+}
+
+// OSInfo is the OS release and host environment from the latest report.
+// Fields are empty for hosts whose agent predates them or that never reported.
+type OSInfo struct {
+	OSID           string
+	OSVersionID    string
+	OSCodename     string
+	OSPretty       string
+	Environment    string
+	Virtualization string
 }

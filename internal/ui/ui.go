@@ -194,6 +194,7 @@ func (u *UI) host(w http.ResponseWriter, r *http.Request) {
 		AgentVersion: view.AgentVersion,
 		Reported:     view.Reported,
 		Reboot:       view.Reboot,
+		HostType:     HostTypeLabel(view.Environment, view.Virtualization),
 	}
 	if view.Hostname != "" {
 		pageHost.DisplayName = view.Hostname
@@ -210,6 +211,9 @@ func (u *UI) host(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	pageHost.Unattended = unattendedText(view)
+	if view.Reported {
+		pageHost.Lifecycle = LifecycleBadge(view.OSInfo, now)
+	}
 	for _, p := range view.Packages {
 		sec := "no"
 		if p.Security {

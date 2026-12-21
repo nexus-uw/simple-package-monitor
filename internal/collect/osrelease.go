@@ -5,8 +5,9 @@ import (
 	"strings"
 )
 
-// parseOSRelease reads ID, VERSION_ID, and PRETTY_NAME from /etc/os-release.
-func parseOSRelease(data string) (id, versionID, pretty string) {
+// parseOSRelease reads ID, VERSION_ID, PRETTY_NAME, and VERSION_CODENAME
+// from /etc/os-release.
+func parseOSRelease(data string) (id, versionID, pretty, codename string) {
 	for _, line := range strings.Split(data, "\n") {
 		line = strings.TrimSpace(line)
 		if line == "" || strings.HasPrefix(line, "#") {
@@ -24,9 +25,11 @@ func parseOSRelease(data string) (id, versionID, pretty string) {
 			versionID = val
 		case "PRETTY_NAME":
 			pretty = val
+		case "VERSION_CODENAME":
+			codename = val
 		}
 	}
-	return id, versionID, pretty
+	return id, versionID, pretty, codename
 }
 
 func unquoteOS(v string) string {

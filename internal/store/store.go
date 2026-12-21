@@ -410,15 +410,22 @@ func (s *Store) saveReport(ctx context.Context, hostID int64, rep report.Report,
 			origins = origins[:4000]
 		}
 	}
+	osID, osVer := seen.OSID, seen.OSVersionID
+	if rep.Host.OS.ID != "" {
+		osID, osVer = rep.Host.OS.ID, rep.Host.OS.VersionID
+	}
 	if _, err := tx.ExecContext(ctx, `
 		UPDATE hosts
 		SET agent_version = ?, os_id = ?, os_version_id = ?, arch = ?,
 		    hostname = ?, machine_id_hash = ?, last_seen = ?,
-		    uu_known = ?, uu_installed = ?, uu_enabled = ?, uu_reboot = ?, uu_origins = ?
+		    uu_known = ?, uu_installed = ?, uu_enabled = ?, uu_reboot = ?, uu_origins = ?,
+		    host_environment = ?, host_virtualization = ?, os_version_codename = ?, os_pretty_name = ?
 		WHERE id = ?`,
-		rep.AgentVersion, seen.OSID, seen.OSVersionID, seen.Arch,
+		rep.AgentVersion, osID, osVer, seen.Arch,
 		rep.Host.Hostname, rep.Host.MachineIDHash, now,
-		uuKnown, uuInst, uuEn, uuReboot, origins, hostID,
+		uuKnown, uuInst, uuEn, uuReboot, origins,
+		clip(rep.Host.Environment, 32), clip(rep.Host.Virtualization, 32),
+		clip(rep.Host.OS.VersionCodename, 64), clip(rep.Host.OS.PrettyName, 200), hostID,
 	); err != nil {
 		return err
 	}
@@ -553,4 +560,13 @@ func isUnique(err error) bool {
 	}
 	msg := strings.ToLower(err.Error())
 	return strings.Contains(msg, "unique")
+}
+
+// clip bounds an agent-supplied string before it is stored.
+func clip(s string, max int) string {
+	s = strings.TrimSpace(s)
+	if len(s) > max {
+		return s[:max]
+	}
+	return s
 }
