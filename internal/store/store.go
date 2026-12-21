@@ -30,6 +30,9 @@ const (
 	DBFile = "spm.db"
 	// EnrollTTL is how long a one-time enroll code stays valid.
 	EnrollTTL = 15 * time.Minute
+	// UIEnrollTTL is how long a one-time enroll code created on the Add host
+	// page stays valid. Codes from spm-server enroll-code use EnrollTTL.
+	UIEnrollTTL = 24 * time.Hour
 	// StaleAfter is how long a host can go without a report before the fleet
 	// marks it stale, and the default for ntfy stale alerts. It is twice the
 	// agent's 6h timer.
@@ -190,14 +193,25 @@ func (s *Store) RevokeHost(ctx context.Context, name string) error {
 }
 
 // CreateEnrollCode returns a one-time code that Enroll will exchange for a host token.
+// The code expires after EnrollTTL.
 func (s *Store) CreateEnrollCode(ctx context.Context) (string, error) {
+	return s.createEnrollCode(ctx, EnrollTTL)
+}
+
+// CreateUIEnrollCode returns a one-time code for the web UI Add host page.
+// The code expires after UIEnrollTTL.
+func (s *Store) CreateUIEnrollCode(ctx context.Context) (string, error) {
+	return s.createEnrollCode(ctx, UIEnrollTTL)
+}
+
+func (s *Store) createEnrollCode(ctx context.Context, ttl time.Duration) (string, error) {
 	code, hash, err := newSecret(10, base32.StdEncoding.WithPadding(base32.NoPadding))
 	if err != nil {
 		return "", err
 	}
 	code = strings.ToLower(code)
 	hash = hashSecret(code)
-	exp := time.Now().UTC().Add(EnrollTTL).UnixMilli()
+	exp := time.Now().UTC().Add(ttl).UnixMilli()
 	_, err = s.db.ExecContext(ctx, `INSERT INTO enroll_codes(code_hash, expires_at) VALUES (?, ?)`, hash, exp)
 	if err != nil {
 		return "", err
