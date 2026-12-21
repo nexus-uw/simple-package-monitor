@@ -34,6 +34,7 @@ Version headers follow [versioning.md](versioning.md). `410` is not returned whi
 | `SPM_ALERT_STALE_HOURS` | 12, the same window the fleet uses for stale hosts |
 | `SPM_ALERT_PATCH_DAYS` | 7 |
 | `ROLLUP_RETENTION_DAYS` | 400, and never below 90 |
+| `SPM_VULN_SYNC` | on; set `off` to stop OSV.dev and CISA KEV lookups |
 
 `GET /healthz` runs `SELECT 1` with a one-second timeout. `200` and `ok` means the database answered.
 

@@ -40,6 +40,16 @@ th, td { text-align: left; padding: 0.3rem 0.5rem; border-bottom: 1px solid #ccc
 pre { background: #f6f6f6; border: 1px solid #ccc; padding: 0.6rem; overflow-x: auto; }
 code { font-family: monospace; }
 .uu { overflow-wrap: anywhere; }
+.sev { font-size: 0.85em; padding: 0 0.3rem; border-radius: 3px; white-space: nowrap; background: #eee; color: #1c1c1c; }
+.sev.critical { background: #6b1212; color: #fff; font-weight: 600; }
+.sev.high { background: #f8d7d7; color: #6b1212; }
+.sev.medium { background: #fbeecb; color: #6b4a00; }
+.sev.low { background: #e3ecfa; color: #1e3a6e; }
+.sev.unknown { background: #eee; color: #444; }
+.sev.kev { background: #6b1212; color: #fff; font-weight: 700; border: 1px solid #6b1212; }
+.banner.kev { background: #f8d7d7; color: #6b1212; border: 1px solid #a33; border-radius: 4px; padding: 0.5rem 0.7rem; font-weight: 600; }
+.cves { font-size: 0.9em; }
+.cves .kev-cve { font-weight: 700; }
 .life { white-space: nowrap; }
 .life.ok { background: #dcf3e1; color: #14532d; }
 .life.warn { background: #fbeecb; color: #6b4a00; }
@@ -56,6 +66,14 @@ code { font-family: monospace; }
   .life.ok { background: #1f3d27; color: #b9f0c6; }
   .life.warn { background: #4a3a12; color: #ffe1a3; }
   .life.bad { background: #4a2424; color: #ffd0d0; }
+  .sev { background: #333; color: #eee; }
+  .sev.critical { background: #b42318; color: #fff; }
+  .sev.high { background: #4a2424; color: #ffd0d0; }
+  .sev.medium { background: #4a3a12; color: #ffe1a3; }
+  .sev.low { background: #1f2f4a; color: #c3d7ff; }
+  .sev.unknown { background: #333; color: #ccc; }
+  .sev.kev { background: #b42318; color: #fff; border-color: #ff8a80; }
+  .banner.kev { background: #4a2424; color: #ffd0d0; border-color: #c88; }
   .trend {
     --trend-bg: #1b1b1b; --trend-border: #3d3d3d; --trend-grid: #343434;
     --trend-axis: #7a7a7a; --trend-line: #8fb4ff; --trend-point: #a9c6ff;
@@ -89,6 +107,7 @@ code { font-family: monospace; }
 {{template "shell-start" .}}
 <p>Signed in as {{.User}}.</p>
 <p><a href="/hosts/new">Add host</a></p>
+{{if .KEVBanner}}<p class="banner kev" role="alert">{{.KEVBanner}}</p>{{end}}
 {{template "trend" .}}
 <table>
 <tr><th>Host</th><th>OS</th><th>Type</th><th>Last report</th><th>Pending</th><th>Security</th><th>Unattended</th><th>Agent</th><th></th></tr>
@@ -99,7 +118,7 @@ code { font-family: monospace; }
 <td>{{.HostType}}</td>
 <td>{{.LastReport}}</td>
 <td>{{.Pending}}</td>
-<td>{{.Security}}</td>
+<td>{{.Security}}{{if .Severity.Label}} <span class="sev {{.Severity.Class}}" title="{{.Severity.Title}}">{{.Severity.Label}}</span>{{end}}{{if .KEVBadge.Label}} <span class="sev kev" title="{{.KEVBadge.Title}}">{{.KEVBadge.Label}}</span>{{end}}</td>
 <td>{{.Unattended}}</td>
 <td>{{.AgentVersion}}{{if .AgentStatus}} <span class="badge">{{.AgentStatus}}</span>{{end}}</td>
 <td>{{if .Stale}}stale{{end}}</td>
@@ -134,7 +153,7 @@ code { font-family: monospace; }
 <tr>
 <td>{{.Name}}</td>
 <td>{{.Installed}} -&gt; {{.Candidate}}</td>
-<td>{{.Security}}</td>
+<td>{{.Security}}{{if .Severity.Label}} <span class="sev {{.Severity.Class}}" title="{{.Severity.Title}}">{{.Severity.Label}}</span>{{end}}{{if .KEV}} <span class="sev kev" title="{{.KEVBadge.Title}}">KEV</span>{{end}}{{if .CVEs.Links}} <span class="cves">{{range $i, $c := .CVEs.Links}}{{if $i}}, {{end}}{{if $c.URL}}<a href="{{$c.URL}}" rel="noopener noreferrer"{{if $c.KEV}} class="kev-cve" title="CISA KEV"{{end}}>{{$c.Label}}</a>{{else}}{{$c.Label}}{{end}}{{end}}{{if .CVEs.More}}, {{.CVEs.MoreText}}{{end}}</span>{{end}}</td>
 </tr>
 {{else}}
 <tr><td colspan="3">No pending packages.</td></tr>

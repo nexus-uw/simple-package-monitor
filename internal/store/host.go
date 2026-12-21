@@ -6,8 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"time"
-
-	"github.com/nexus-uw/simple-package-monitor/internal/report"
 )
 
 // HostView is one enrolled host and its current pending packages.
@@ -20,7 +18,7 @@ type HostView struct {
 	LastSeen     time.Time
 	Reported     bool
 	Reboot       bool
-	Packages     []report.Package
+	Packages     []HostPkg
 	UUKnown      bool
 	UUInstalled  bool
 	UUEnabled    bool
@@ -64,28 +62,9 @@ func (s *Store) HostViewByName(ctx context.Context, name string) (HostView, erro
 	}
 	v.OSVersionID = osVer
 	v.OS = stringsTrim(osID, osVer)
-	rows, err := s.db.QueryContext(ctx, `
-		SELECT name, installed, candidate, security
-		FROM packages WHERE host_id = ?
-		ORDER BY security DESC, name, arch`, id)
+	v.Packages, err = s.hostPackages(ctx, id, osID, osVer)
 	if err != nil {
 		return HostView{}, err
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var p report.Package
-		var sec int
-		if err := rows.Scan(&p.Name, &p.Installed, &p.Candidate, &sec); err != nil {
-			return HostView{}, err
-		}
-		p.Security = sec != 0
-		v.Packages = append(v.Packages, p)
-	}
-	if err := rows.Err(); err != nil {
-		return HostView{}, err
-	}
-	if v.Packages == nil {
-		v.Packages = []report.Package{}
 	}
 	var body string
 	err = s.db.QueryRowContext(ctx, `

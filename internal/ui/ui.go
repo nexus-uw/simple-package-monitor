@@ -69,17 +69,18 @@ func (u *UI) Mount(mux *http.ServeMux) {
 }
 
 type page struct {
-	Title   string
-	Body    string
-	Error   string
-	User    string
-	AskName bool
-	CSRF    string
-	Rows    []Row
-	Host    HostPage
-	Trend   Trend
-	Code    string
-	Blurb   string
+	Title     string
+	Body      string
+	Error     string
+	User      string
+	AskName   bool
+	CSRF      string
+	Rows      []Row
+	Host      HostPage
+	Trend     Trend
+	Code      string
+	Blurb     string
+	KEVBanner string
 }
 
 func (u *UI) loginForm(w http.ResponseWriter, r *http.Request) {
@@ -168,12 +169,14 @@ func (u *UI) home(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
 	}
+	rows := BuildFleet(hosts, now, u.status)
 	u.render(w, http.StatusOK, page{
-		Title: "Fleet",
-		User:  sess.Name,
-		CSRF:  sess.CSRF,
-		Rows:  BuildFleet(hosts, now, u.status),
-		Trend: trend,
+		Title:     "Fleet",
+		User:      sess.Name,
+		CSRF:      sess.CSRF,
+		Rows:      rows,
+		Trend:     trend,
+		KEVBanner: KEVBanner(rows),
 	}, "home")
 }
 
@@ -224,9 +227,18 @@ func (u *UI) host(w http.ResponseWriter, r *http.Request) {
 		if p.Security {
 			sec = "yes"
 		}
-		pageHost.Packages = append(pageHost.Packages, HostPkg{
+		hp := HostPkg{
 			Name: p.Name, Installed: p.Installed, Candidate: p.Candidate, Security: sec,
-		})
+		}
+		if p.Security && !p.Checked.IsZero() {
+			hp.Severity = SeverityBadge(p.Severity)
+			hp.CVEs = CVELinks(p.CVEs)
+			if p.KEV {
+				hp.KEV = true
+				hp.KEVBadge = kevBadge(1)
+			}
+		}
+		pageHost.Packages = append(pageHost.Packages, hp)
 	}
 	trend, err := u.loadTrend(r.Context(), view.Name, now)
 	if err != nil {

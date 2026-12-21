@@ -57,7 +57,7 @@ func TestHostInfoRoundTripAndMigration(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if _, err := st.db.Exec("DELETE FROM schema_migrations WHERE version = ?", len(migrations)); err != nil {
+	if _, err := st.db.Exec("DELETE FROM schema_migrations WHERE version >= ?", 9); err != nil {
 		t.Fatal(err)
 	}
 	st.Close()

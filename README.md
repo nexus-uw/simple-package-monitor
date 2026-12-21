@@ -100,6 +100,12 @@ In complain mode they show as `apparmor="ALLOWED"`. When none are unexpected, `s
 
 Each report includes `host.environment` (`bare-metal`, `vm`, `container`, or `unknown`), `host.virtualization` (for example `kvm` or `lxc`), and `host.os.version_codename`. Older agents omit these fields. The dashboard shows the host type and an OS lifecycle badge (`Up to date`, `Upgradable -> 26.04 LTS`, `Maintenance`, `EOL`, or `Rolling`) from a release table built into the server for Debian and Ubuntu.
 
+## Security severity and CISA KEV
+
+`spm-server` looks up pending security updates on OSV.dev and marks CVEs that are in the CISA Known Exploited Vulnerabilities catalog. The agent stays offline apart from pushing reports. Results are cached in SQLite: new or stale packages are checked about every 6 hours, and the KEV catalog is refreshed daily. The fleet page shows each host's highest severity and a KEV badge, with a banner when any host has a pending KEV. The host page lists severity, KEV, and CVE links for each security update. Lookups are on by default; set `SPM_VULN_SYNC=off` on an offline or air-gapped server. A failed lookup is logged and retried later.
+
+OSV.dev indexes Debian and Ubuntu by source package, so the server maps reported binary package names to source names with the distribution's `Packages.gz` indexes (deb.debian.org, archive.ubuntu.com, or ports.ubuntu.com) and caches that mapping. All feed requests use HTTPS. A pending package is matched against its installed version, and CVEs that still affect the candidate version are dropped, so the list is what the update fixes. The distribution's own rating (Ubuntu priority, Debian urgency) is used when present; otherwise the CVSS v3 score is mapped to critical, high, medium, or low. The host page lists up to 12 CVE links per package.
+
 ## Test
 
 `make test` runs the unit tests. The upgrade parser is checked against captured `apt-get -s upgrade` output from Debian 12, Debian 13, Ubuntu 22.04, and Ubuntu 24.04.

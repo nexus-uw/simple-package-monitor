@@ -23,6 +23,7 @@ type HostPage struct {
 	Unattended   string
 	HostType     string
 	Lifecycle    LifeBadge
+	KEVBanner    string
 }
 
 // HostPkg is one pending package on the host page.
@@ -31,6 +32,10 @@ type HostPkg struct {
 	Installed string
 	Candidate string
 	Security  string
+	Severity  SevBadge
+	KEV       bool
+	KEVBadge  SevBadge
+	CVEs      CVEList
 }
 
 // Row is one host on the fleet page.
@@ -48,6 +53,9 @@ type Row struct {
 	OS           string
 	HostType     string
 	Lifecycle    LifeBadge
+	Severity     SevBadge
+	KEVCount     int
+	KEVBadge     SevBadge
 }
 
 // BuildFleet marks stale hosts and sorts worst-first.
@@ -65,6 +73,13 @@ func BuildFleet(hosts []store.FleetHost, now time.Time, status func(string) stri
 			OS:           OSLabel(h.OSInfo),
 			HostType:     HostTypeLabel(h.Environment, h.Virtualization),
 			Lifecycle:    LifecycleBadge(h.OSInfo, now),
+			KEVCount:     h.KEVCount,
+		}
+		if h.Security > 0 {
+			row.Severity = SeverityBadge(h.MaxSeverity)
+		}
+		if h.KEVCount > 0 {
+			row.KEVBadge = kevBadge(h.KEVCount)
 		}
 		if h.Hostname != "" {
 			row.DisplayName = h.Hostname
@@ -88,7 +103,8 @@ func BuildFleet(hosts []store.FleetHost, now time.Time, status func(string) stri
 }
 
 // Sort orders rows worst-first: never reported, then stale, then most
-// security updates, then most pending updates, then name.
+// pending packages with known exploited CVEs (CISA KEV), then highest
+// severity, then most security updates, then most pending updates, then name.
 func Sort(rows []Row) {
 	for i := 1; i < len(rows); i++ {
 		j := i
@@ -99,12 +115,22 @@ func Sort(rows []Row) {
 	}
 }
 
+func severityRank(class string) int {
+	return store.SeverityRank(class)
+}
+
 func worse(a, b Row) bool {
 	if a.Never != b.Never {
 		return a.Never
 	}
 	if a.Stale != b.Stale {
 		return a.Stale
+	}
+	if a.KEVCount != b.KEVCount {
+		return a.KEVCount > b.KEVCount
+	}
+	if ra, rb := severityRank(a.Severity.Class), severityRank(b.Severity.Class); ra != rb {
+		return ra > rb
 	}
 	if a.Security != b.Security {
 		return a.Security > b.Security

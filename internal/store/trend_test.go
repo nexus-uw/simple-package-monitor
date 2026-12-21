@@ -242,7 +242,7 @@ func TestTrendMigrationKeepsExistingRows(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if _, err := st.db.Exec(`DELETE FROM schema_migrations WHERE version >= ?`, len(migrations)-1); err != nil {
+	if _, err := st.db.Exec(`DELETE FROM schema_migrations WHERE version >= ?`, 8); err != nil {
 		t.Fatal(err)
 	}
 	st.Close()
