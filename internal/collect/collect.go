@@ -218,7 +218,7 @@ func Collect(ctx context.Context, opt Options) report.Report {
 	} else if statusErr != nil {
 		addErr(&r, "unattended-upgrades: %s", statusErr.Error())
 	} else {
-		info := unattendedReport(dump, status)
+		info := unattendedReport(dump, status, r.Host.OS)
 		r.Unattended = &info
 	}
 

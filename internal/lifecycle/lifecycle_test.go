@@ -66,3 +66,23 @@ func TestEOLDayStillSupported(t *testing.T) {
 		t.Fatalf("after LTS end day: %+v", a)
 	}
 }
+
+func TestCodenameAndExpandDistroVars(t *testing.T) {
+	for _, c := range []struct{ id, ver, want string }{
+		{"ubuntu", "24.04", "noble"},
+		{"Ubuntu", "22.04", "jammy"},
+		{"debian", "13", "trixie"},
+		{"debian", "12", "bookworm"},
+		{"fedora", "43", ""},
+		{"ubuntu", "", ""},
+	} {
+		if got := Codename(c.id, c.ver); got != c.want {
+			t.Errorf("Codename(%q, %q) = %q, want %q", c.id, c.ver, got, c.want)
+		}
+	}
+	for _, c := range []struct{ id, want string }{{"ubuntu", "Ubuntu"}, {"debian", "Debian"}, {"linuxmint", "Linuxmint"}, {"", ""}} {
+		if got := DistroID(c.id); got != c.want {
+			t.Errorf("DistroID(%q) = %q, want %q", c.id, got, c.want)
+		}
+	}
+}

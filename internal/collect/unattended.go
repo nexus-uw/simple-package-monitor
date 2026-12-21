@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/nexus-uw/simple-package-monitor/internal/lifecycle"
 	"github.com/nexus-uw/simple-package-monitor/internal/report"
 )
 
@@ -46,8 +47,9 @@ func runAptConfig(ctx context.Context) (string, error) {
 	return stdout.String(), nil
 }
 
-func unattendedReport(dump, status string) report.Unattended {
+func unattendedReport(dump, status string, os report.OS) report.Unattended {
 	upgrade, lists, reboot, origins := parseAptConfigDump(dump)
+	origins = expandDistroVars(origins, os)
 	installed := debInstalled(status, "unattended-upgrades")
 	if origins == nil {
 		origins = []string{}
@@ -58,6 +60,26 @@ func unattendedReport(dump, status string) report.Unattended {
 		Origins:         origins,
 		AutomaticReboot: reboot,
 	}
+}
+
+// expandDistroVars fills in ${distro_id} and ${distro_codename} in origin
+// patterns using the host's os-release fields, dropping duplicates that the
+// substitution creates. Placeholders it cannot resolve stay as they are.
+func expandDistroVars(origins []string, os report.OS) []string {
+	if len(origins) == 0 {
+		return origins
+	}
+	out := make([]string, 0, len(origins))
+	seen := map[string]struct{}{}
+	for _, o := range origins {
+		o = lifecycle.ExpandDistroVars(o, os.ID, os.VersionID, os.VersionCodename)
+		if _, ok := seen[o]; ok {
+			continue
+		}
+		seen[o] = struct{}{}
+		out = append(out, o)
+	}
+	return out
 }
 
 func parseAptConfigDump(dump string) (upgrade, lists, reboot bool, origins []string) {

@@ -228,3 +228,65 @@ func evalDebian(versionID, codename, pretty string, now time.Time) Assessment {
 	}
 	return a
 }
+
+// Codename returns the release codename for a Debian or Ubuntu version ID,
+// such as "noble" for Ubuntu 24.04 or "trixie" for Debian 13. It returns ""
+// for other distributions or unknown versions.
+func Codename(osID, versionID string) string {
+	versionID = strings.TrimSpace(versionID)
+	if versionID == "" {
+		return ""
+	}
+	var table []release
+	switch strings.ToLower(strings.TrimSpace(osID)) {
+	case "ubuntu":
+		table = ubuntuReleases
+	case "debian":
+		table = debianReleases
+	default:
+		return ""
+	}
+	if i := find(table, versionID, ""); i >= 0 {
+		return table[i].codename
+	}
+	return ""
+}
+
+// DistroID returns the distributor ID spelled the way lsb_release -is prints
+// it, such as "Ubuntu" or "Debian". Other lowercase IDs get their first
+// letter capitalized. An empty ID returns "".
+func DistroID(osID string) string {
+	id := strings.TrimSpace(osID)
+	switch strings.ToLower(id) {
+	case "":
+		return ""
+	case "ubuntu":
+		return "Ubuntu"
+	case "debian":
+		return "Debian"
+	}
+	r := []rune(id)
+	if r[0] >= 'a' && r[0] <= 'z' {
+		r[0] -= 'a' - 'A'
+	}
+	return string(r)
+}
+
+// ExpandDistroVars replaces the ${distro_id} and ${distro_codename}
+// placeholders that unattended-upgrades expands at runtime in its origin
+// patterns. codename is VERSION_CODENAME when known; otherwise the codename
+// is looked up from osID and versionID. A placeholder that cannot be
+// resolved is left as it is.
+func ExpandDistroVars(s, osID, versionID, codename string) string {
+	if id := DistroID(osID); id != "" {
+		s = strings.ReplaceAll(s, "${distro_id}", id)
+	}
+	codename = strings.ToLower(strings.TrimSpace(codename))
+	if codename == "" {
+		codename = Codename(osID, versionID)
+	}
+	if codename != "" {
+		s = strings.ReplaceAll(s, "${distro_codename}", codename)
+	}
+	return s
+}

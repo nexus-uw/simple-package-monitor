@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/nexus-uw/simple-package-monitor/internal/auth"
+	"github.com/nexus-uw/simple-package-monitor/internal/lifecycle"
 	"github.com/nexus-uw/simple-package-monitor/internal/store"
 )
 
@@ -240,6 +241,25 @@ func (u *UI) host(w http.ResponseWriter, r *http.Request) {
 	}, "host")
 }
 
+// expandOrigins fills in the ${distro_id} and ${distro_codename}
+// placeholders that agents store verbatim from apt-config dump, using the
+// host's OS info. Older agents do not send a codename, so it is looked up
+// from the OS id and version. Placeholders that cannot be resolved are left
+// as they are, and duplicates created by expansion are dropped.
+func expandOrigins(origins []string, os store.OSInfo) []string {
+	out := make([]string, 0, len(origins))
+	seen := map[string]struct{}{}
+	for _, o := range origins {
+		o = lifecycle.ExpandDistroVars(o, os.OSID, os.OSVersionID, os.OSCodename)
+		if _, ok := seen[o]; ok {
+			continue
+		}
+		seen[o] = struct{}{}
+		out = append(out, o)
+	}
+	return out
+}
+
 func unattendedText(v store.HostView) string {
 	if !v.UUKnown {
 		return "not reported"
@@ -256,7 +276,8 @@ func unattendedText(v store.HostView) string {
 	}
 	text := "enabled, automatic reboot " + reboot
 	if v.UUOrigins != "" {
-		text += ", origins " + strings.ReplaceAll(v.UUOrigins, "\n", ", ")
+		origins := expandOrigins(strings.Split(v.UUOrigins, "\n"), v.OSInfo)
+		text += ", origins " + strings.Join(origins, ", ")
 	}
 	return text
 }
