@@ -1,0 +1,90 @@
+# AppArmor profile for the spm-agent systemd service.
+#
+# This is a named profile, not a path-attached one (/usr/bin/spm-agent { ... }).
+# It applies only where systemd selects it with AppArmorProfile=-spm-agent in
+# spm-agent.service. Running spm-agent by hand, including
+# "sudo spm-agent enroll" as root, stays unconfined.
+#
+# The profile ships in complain mode: accesses outside the allow-list are
+# logged but not blocked, so a first rollout cannot break reporting. Child
+# processes (apt-get, apt-config, dpkg, ischroot) inherit the profile.
+#
+# To audit, run these on the monitored host after a few timer runs:
+#   sudo journalctl -k --grep='apparmor=.*spm-agent'
+#   sudo dmesg | grep apparmor | grep spm-agent
+# In complain mode unexpected accesses are logged as apparmor="ALLOWED".
+# Add needed rules in /etc/apparmor.d/local/spm-agent, then reload:
+#   sudo apparmor_parser -r -T -W /etc/apparmor.d/spm-agent
+# Once no unexpected ALLOWED entries remain, switch to enforcing:
+#   sudo aa-enforce /etc/apparmor.d/spm-agent
+# and go back with: sudo aa-complain /etc/apparmor.d/spm-agent
+
+#include <tunables/global>
+
+profile spm-agent flags=(complain) {
+  include <abstractions/base>
+  include <abstractions/nameservice>
+  include <abstractions/ssl_certs>
+
+  # The agent binary itself (static Go binary).
+  /usr/bin/spm-agent mr,
+
+  # Child processes run by a report: apt-get -s upgrade, apt-get -s
+  # dist-upgrade, apt-config dump, and the dpkg and ischroot helpers that
+  # apt runs. They stay in this profile.
+  /usr/bin/apt-get ix,
+  /usr/bin/apt-config ix,
+  /usr/bin/dpkg ix,
+  /{usr/,}bin/ischroot ix,
+
+  # Agent configuration (root:spm 0640). Read only.
+  /etc/spm/ r,
+  /etc/spm/agent.conf r,
+
+  # Host identity and OS release. /etc/os-release is usually a symlink.
+  /etc/machine-id r,
+  /etc/os-release r,
+  /usr/lib/os-release r,
+  /etc/debian_version r,
+  @{PROC}/uptime r,
+  @{PROC}/sys/kernel/** r,
+
+  # Reboot-required flag and package list. /var/run is a symlink to /run.
+  /{,var/}run/reboot-required{,.pkgs} r,
+
+  # Go runtime: cgroup CPU limit and mount info.
+  @{PROC}/@{pid}/{cgroup,mountinfo} r,
+  @{sys}/fs/cgroup/** r,
+  # ischroot compares PID 1 and its own mount namespace.
+  @{PROC}/1/mountinfo r,
+  @{PROC}/1/root r,
+  # apt reads the mount table.
+  @{PROC}/mounts r,
+  @{PROC}/filesystems r,
+  @{PROC}/@{pid}/fd/ r,
+
+  # apt and dpkg state. Read only; the agent never refreshes lists or locks.
+  /etc/apt/{,**} r,
+  /etc/dpkg/{,**} r,
+  /var/lib/apt/{,**} r,
+  /var/cache/apt/{,**} r,
+  /var/lib/dpkg/{,**} r,
+  /usr/share/dpkg/{,**} r,
+  # dpkg reads /etc/machine-id through this relative path.
+  /etc/apt/../machine-id r,
+  # apt checks which compression helpers exist.
+  /{usr/,}bin/{gzip,bzip2,xz,lzma,lz4,zstd} r,
+
+  # apt-get creates anonymous temporary files (O_TMPFILE) in /tmp while
+  # reading release files. The service has PrivateTmp=yes.
+  /tmp/ rw,
+
+  # Posting the report over HTTPS, plus DNS.
+  network inet stream,
+  network inet6 stream,
+  network inet dgram,
+  network inet6 dgram,
+
+  # Site-specific additions.
+  include if exists <local/spm-agent>
+}

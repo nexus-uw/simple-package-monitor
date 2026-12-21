@@ -83,6 +83,12 @@ grep -q "^MemoryDenyWriteExecute=yes" /usr/lib/systemd/system/spm-agent.service
 grep -q "^OnCalendar=\*-\*-\* 00/6:00:00" /usr/lib/systemd/system/spm-agent.timer
 grep -q "^RandomizedDelaySec=30min" /usr/lib/systemd/system/spm-agent.timer
 grep -q "^Persistent=true" /usr/lib/systemd/system/spm-agent.timer
+test -f /etc/apparmor.d/spm-agent
+if [ "$(stat -c %a /etc/apparmor.d/spm-agent)" != 644 ]; then
+  echo "apparmor profile mode is not 644" >&2
+  exit 1
+fi
+grep -q "^AppArmorProfile=-spm-agent" /usr/lib/systemd/system/spm-agent.service
 grep -q "^disable spm-agent.timer" /usr/lib/systemd/system-preset/50-spm-agent.preset
 
 su -s /bin/sh spm -c "/usr/bin/spm-agent --dump" > /tmp/report.json

@@ -36,6 +36,13 @@ enrolled() {
 }
 
 if [ "${1:-}" = "configure" ]; then
+	# Load or replace the AppArmor profile when AppArmor is active. The
+	# profile is in complain mode, and only spm-agent.service uses it.
+	if [ -d /sys/kernel/security/apparmor ] && command -v apparmor_parser >/dev/null 2>&1 &&
+		[ -f /etc/apparmor.d/spm-agent ]; then
+		apparmor_parser -r -T -W /etc/apparmor.d/spm-agent >/dev/null 2>&1 || true
+	fi
+
 	systemd=0
 	if [ -d /run/systemd/system ] && command -v systemctl >/dev/null 2>&1; then
 		systemd=1

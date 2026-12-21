@@ -10,6 +10,9 @@ Type=oneshot
 User=spm
 Group=spm
 ExecStart=/usr/bin/spm-agent run
+# Named AppArmor profile. The leading - makes systemd skip it when AppArmor
+# is disabled or unavailable, for example inside some LXC containers.
+AppArmorProfile=-spm-agent
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes

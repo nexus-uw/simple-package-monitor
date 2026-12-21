@@ -34,6 +34,7 @@ mkdir -p \
   "$pkg/usr/lib/systemd/system" \
   "$pkg/usr/lib/systemd/system-preset" \
   "$pkg/etc/spm" \
+  "$pkg/etc/apparmor.d" \
   "$pkg/usr/share/doc/spm-agent" \
   "$pkg/DEBIAN"
 
@@ -42,6 +43,7 @@ install -m 0644 "$root/packaging/systemd/spm-agent.service" "$pkg/usr/lib/system
 install -m 0644 "$root/packaging/systemd/spm-agent.timer" "$pkg/usr/lib/systemd/system/spm-agent.timer"
 install -m 0644 "$root/packaging/systemd/50-spm-agent.preset" "$pkg/usr/lib/systemd/system-preset/50-spm-agent.preset"
 chmod 0750 "$pkg/etc/spm"
+install -m 0644 "$root/packaging/apparmor/spm-agent" "$pkg/etc/apparmor.d/spm-agent"
 install -m 0640 "$root/packaging/agent.conf" "$pkg/etc/spm/agent.conf"
 install -m 0644 "$root/packaging/copyright" "$pkg/usr/share/doc/spm-agent/copyright"
 install -D -m 0644 "$root/packaging/lintian-overrides" "$pkg/usr/share/lintian/overrides/spm-agent"
@@ -64,7 +66,7 @@ chmod 0644 "$pkg/usr/share/doc/spm-agent/$changelog_name"
 install -m 0755 "$root/packaging/debian/postinst" "$pkg/DEBIAN/postinst"
 install -m 0755 "$root/packaging/debian/prerm" "$pkg/DEBIAN/prerm"
 install -m 0755 "$root/packaging/debian/postrm" "$pkg/DEBIAN/postrm"
-printf '%s\n' /etc/spm/agent.conf >"$pkg/DEBIAN/conffiles"
+printf '%s\n' /etc/spm/agent.conf /etc/apparmor.d/spm-agent >"$pkg/DEBIAN/conffiles"
 
 size=$(du -sk "$pkg/usr" "$pkg/etc" | awk '{s += $1} END {print s}')
 sed -e "s/@VERSION@/${version}/g" -e "s/@ARCH@/${arch}/g" -e "s/@SIZE@/${size}/g" \
