@@ -36,6 +36,11 @@ profile spm-agent flags=(complain) {
   /usr/bin/apt-config ix,
   /usr/bin/dpkg ix,
   /{usr/,}bin/ischroot ix,
+  # apt-get -s runs the apt method for each configured source, such as
+  # /usr/lib/apt/methods/mirror+file when sources use a mirror list.
+  # With NoNewPrivileges=yes, AppArmor denies exec of a binary that has no
+  # explicit ix rule even in complain mode, so allow every apt method.
+  /usr/lib/apt/methods/* ix,
 
   # Agent configuration (root:spm 0640). Read only.
   /etc/spm/ r,
