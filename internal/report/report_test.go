@@ -114,3 +114,37 @@ func TestValidateRejectsInconsistentCounts(t *testing.T) {
 		t.Fatal("expected inconsistent counts to fail")
 	}
 }
+
+func TestOlderAgentReportWithoutHostInfo(t *testing.T) {
+	const body = `{
+  "schema_version": 1,
+  "agent_version": "0.1.0",
+  "reported_at": "2026-12-10T16:00:00Z",
+  "host": {"hostname": "web1", "os": {"id": "debian", "version_id": "13", "pretty_name": "Debian GNU/Linux 13 (trixie)"}},
+  "uptime_seconds": 1,
+  "kernel": {"running": "a", "newest_installed": "a"},
+  "reboot_required": {"required": false, "packages": []},
+  "apt": {"pending_count": 0, "security_count": 0, "packages": []},
+  "errors": []
+}`
+	var r Report
+	if err := json.Unmarshal([]byte(body), &r); err != nil {
+		t.Fatal(err)
+	}
+	if err := Validate(r); err != nil {
+		t.Fatal(err)
+	}
+	if r.Host.Environment != "" || r.Host.Virtualization != "" || r.Host.OS.VersionCodename != "" {
+		t.Fatalf("unexpected host info %+v", r.Host)
+	}
+	var buf bytes.Buffer
+	plain := New("0.1.0", r.ReportedAt)
+	if err := Write(&buf, plain); err != nil {
+		t.Fatal(err)
+	}
+	for _, field := range []string{"environment", "virtualization", "version_codename"} {
+		if strings.Contains(buf.String(), field) {
+			t.Fatalf("empty %s should be omitted: %s", field, buf.String())
+		}
+	}
+}

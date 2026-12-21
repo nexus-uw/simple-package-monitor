@@ -41,6 +41,8 @@ profile spm-agent flags=(complain) {
   # With NoNewPrivileges=yes, AppArmor denies exec of a binary that has no
   # explicit ix rule even in complain mode, so allow every apt method.
   /usr/lib/apt/methods/* ix,
+  # Host environment detection.
+  /usr/bin/systemd-detect-virt ix,
 
   # Agent configuration (root:spm 0640). Read only.
   /etc/spm/ r,
@@ -53,6 +55,13 @@ profile spm-agent flags=(complain) {
   /etc/debian_version r,
   @{PROC}/uptime r,
   @{PROC}/sys/kernel/** r,
+
+  # Container marker and DMI strings used when systemd-detect-virt is absent.
+  /.dockerenv r,
+  /run/.containerenv r,
+  /run/systemd/container r,
+  @{sys}/class/dmi/id/** r,
+  @{sys}/devices/virtual/dmi/id/** r,
 
   # Reboot-required flag and package list. /var/run is a symlink to /run.
   /{,var/}run/reboot-required{,.pkgs} r,

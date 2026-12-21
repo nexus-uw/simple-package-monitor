@@ -2,7 +2,7 @@
 //
 // Every check is read-only and runs as the calling user. The only processes
 // the collector starts are `apt-get -s upgrade`, `apt-get -s dist-upgrade`,
-// and `apt-config dump`. It does not refresh package lists, take locks it
+// `apt-config dump`, and `systemd-detect-virt` for host environment detection. It does not refresh package lists, take locks it
 // needs privileges for, or open a network connection. The HTTPS push lives
 // outside this package.
 package collect
@@ -45,6 +45,10 @@ type Options struct {
 	AptDistUpgrade func(ctx context.Context) (string, error)
 	// AptConfig overrides `apt-config dump`. Nil runs the real command.
 	AptConfig func(ctx context.Context) (string, error)
+	// DetectVirt overrides systemd-detect-virt. arg is "--container", "--vm",
+	// or "". Nil runs the real command, except under a fixture Root, where
+	// systemd-detect-virt is skipped and only the fixture files are read.
+	DetectVirt func(ctx context.Context, arg string) virtProbe
 }
 
 // Collect builds a report. Individual check failures are stored in Errors
@@ -93,14 +97,21 @@ func Collect(ctx context.Context, opt Options) report.Report {
 	if data, err := readFileString(opt.path("/etc/os-release"), maxOSRelease); err != nil {
 		addErr(&r, "os-release: %s", err.Error())
 	} else {
-		id, ver, pretty := parseOSRelease(data)
+		id, ver, pretty, codename := parseOSRelease(data)
 		r.Host.OS.ID = id
 		r.Host.OS.VersionID = ver
 		r.Host.OS.PrettyName = pretty
+		r.Host.OS.VersionCodename = codename
 		if id == "" {
 			addErr(&r, "os-release: ID is empty")
 		}
 	}
+
+	detect := opt.DetectVirt
+	if detect == nil && (opt.Root == "" || opt.Root == "/") {
+		detect = runDetectVirt
+	}
+	r.Host.Environment, r.Host.Virtualization = detectEnvironment(ctx, opt.path, detect)
 
 	if data, err := readFileString(opt.path("/proc/uptime"), maxUptime); err != nil {
 		addErr(&r, "uptime: %s", err.Error())

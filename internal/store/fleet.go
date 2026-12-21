@@ -16,6 +16,7 @@ type FleetHost struct {
 	LastSeen     time.Time
 	// Unattended is "", "off", or "not installed".
 	Unattended string
+	OSInfo
 }
 
 // ListFleet returns hosts that still have an active token.
@@ -36,7 +37,9 @@ func (s *Store) ListFleet(ctx context.Context) ([]FleetHost, error) {
 		         WHEN h.uu_installed = 0 THEN 'not installed'
 		         WHEN h.uu_enabled = 0 THEN 'off'
 		         ELSE ''
-		       END
+		       END,
+		       h.os_id, h.os_version_id, h.os_version_codename, h.os_pretty_name,
+		       h.host_environment, h.host_virtualization
 		FROM hosts h
 		WHERE EXISTS (
 			SELECT 1 FROM host_tokens t
@@ -50,7 +53,8 @@ func (s *Store) ListFleet(ctx context.Context) ([]FleetHost, error) {
 	for rows.Next() {
 		var h FleetHost
 		var last sql.NullInt64
-		if err := rows.Scan(&h.Name, &h.Hostname, &h.AgentVersion, &last, &h.Pending, &h.Security, &h.Unattended); err != nil {
+		if err := rows.Scan(&h.Name, &h.Hostname, &h.AgentVersion, &last, &h.Pending, &h.Security, &h.Unattended,
+			&h.OSID, &h.OSVersionID, &h.OSCodename, &h.OSPretty, &h.Environment, &h.Virtualization); err != nil {
 			return nil, err
 		}
 		if last.Valid {

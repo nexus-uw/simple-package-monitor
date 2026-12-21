@@ -236,12 +236,13 @@ func TestTrendMigrationKeepsExistingRows(t *testing.T) {
 	if err := st.SaveReport(ctx, host.ID, sampleReport("1.0.0"), []byte(`{}`), Seen{}); err != nil {
 		t.Fatal(err)
 	}
-	for _, col := range []string{"uu_known", "uu_installed", "uu_enabled", "uu_reboot", "uu_origins"} {
+	for _, col := range []string{"uu_known", "uu_installed", "uu_enabled", "uu_reboot", "uu_origins",
+		"host_environment", "host_virtualization", "os_version_codename", "os_pretty_name"} {
 		if _, err := st.db.Exec(`ALTER TABLE hosts DROP COLUMN ` + col); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if _, err := st.db.Exec(`DELETE FROM schema_migrations WHERE version = ?`, len(migrations)); err != nil {
+	if _, err := st.db.Exec(`DELETE FROM schema_migrations WHERE version >= ?`, len(migrations)-1); err != nil {
 		t.Fatal(err)
 	}
 	st.Close()

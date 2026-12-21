@@ -11,14 +11,14 @@ VERSION_ID="13"
 PRETTY_NAME="Debian GNU/Linux 13 (trixie)"
 EMPTY=
 `
-	id, ver, pretty := parseOSRelease(data)
+	id, ver, pretty, _ := parseOSRelease(data)
 	if id != "debian" || ver != "13" || pretty != "Debian GNU/Linux 13 (trixie)" {
 		t.Fatalf("got %q %q %q", id, ver, pretty)
 	}
 }
 
 func TestParseOSReleaseSingleQuotes(t *testing.T) {
-	id, ver, pretty := parseOSRelease("ID='ubuntu'\nVERSION_ID='22.04'\nPRETTY_NAME='Ubuntu 22.04 LTS'\n")
+	id, ver, pretty, _ := parseOSRelease("ID='ubuntu'\nVERSION_ID='22.04'\nPRETTY_NAME='Ubuntu 22.04 LTS'\n")
 	if id != "ubuntu" || ver != "22.04" || pretty != "Ubuntu 22.04 LTS" {
 		t.Fatalf("got %q %q %q", id, ver, pretty)
 	}
