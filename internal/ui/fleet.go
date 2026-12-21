@@ -21,6 +21,8 @@ type HostPage struct {
 	Reboot       bool
 	Packages     []HostPkg
 	Unattended   string
+	HostType     string
+	Lifecycle    LifeBadge
 }
 
 // HostPkg is one pending package on the host page.
@@ -43,6 +45,9 @@ type Row struct {
 	Stale        bool
 	Never        bool
 	Unattended   string
+	OS           string
+	HostType     string
+	Lifecycle    LifeBadge
 }
 
 // BuildFleet marks stale hosts and sorts worst-first.
@@ -57,6 +62,9 @@ func BuildFleet(hosts []store.FleetHost, now time.Time, status func(string) stri
 			Security:     h.Security,
 			AgentVersion: h.AgentVersion,
 			Unattended:   h.Unattended,
+			OS:           OSLabel(h.OSInfo),
+			HostType:     HostTypeLabel(h.Environment, h.Virtualization),
+			Lifecycle:    LifecycleBadge(h.OSInfo, now),
 		}
 		if h.Hostname != "" {
 			row.DisplayName = h.Hostname

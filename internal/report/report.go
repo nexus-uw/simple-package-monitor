@@ -43,6 +43,11 @@ type Host struct {
 	Hostname      string `json:"hostname"`
 	MachineIDHash string `json:"machine_id_hash,omitempty"`
 	OS            OS     `json:"os"`
+	// Environment is "bare-metal", "vm", "container", or "unknown".
+	// Virtualization is the runtime, such as "kvm" or "lxc". Both are
+	// omitted by older agents; schema_version stays 1.
+	Environment    string `json:"environment,omitempty"`
+	Virtualization string `json:"virtualization,omitempty"`
 }
 
 // OS is the subset of /etc/os-release the dashboard shows.
@@ -50,6 +55,8 @@ type OS struct {
 	ID         string `json:"id"`
 	VersionID  string `json:"version_id"`
 	PrettyName string `json:"pretty_name"`
+	// VersionCodename is VERSION_CODENAME from os-release, such as "trixie".
+	VersionCodename string `json:"version_codename,omitempty"`
 }
 
 // Kernel is the running release and the newest installed linux-image release.

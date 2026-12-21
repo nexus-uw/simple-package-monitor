@@ -96,6 +96,10 @@ sudo dmesg | grep apparmor | grep spm-agent
 
 In complain mode they show as `apparmor="ALLOWED"`. When none are unexpected, `sudo aa-enforce /etc/apparmor.d/spm-agent` switches the profile to enforcing.
 
+## Host type and OS lifecycle
+
+Each report includes `host.environment` (`bare-metal`, `vm`, `container`, or `unknown`), `host.virtualization` (for example `kvm` or `lxc`), and `host.os.version_codename`. Older agents omit these fields. The dashboard shows the host type and an OS lifecycle badge (`Up to date`, `Upgradable -> 26.04 LTS`, `Maintenance`, `EOL`, or `Rolling`) from a release table built into the server for Debian and Ubuntu.
+
 ## Test
 
 `make test` runs the unit tests. The upgrade parser is checked against captured `apt-get -s upgrade` output from Debian 12, Debian 13, Ubuntu 22.04, and Ubuntu 24.04.
