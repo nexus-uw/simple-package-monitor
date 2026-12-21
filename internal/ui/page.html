@@ -20,6 +20,8 @@ th, td { text-align: left; padding: 0.3rem 0.5rem; border-bottom: 1px solid #ccc
 .trend svg { width: 100%; height: 2.4rem; display: block; }
 .trend svg rect { fill: currentColor; }
 .trend details { font-size: 0.85rem; }
+pre { background: #f6f6f6; border: 1px solid #ccc; padding: 0.6rem; overflow-x: auto; }
+code { font-family: monospace; }
 @media (prefers-color-scheme: dark) {
   body { background: #141414; color: #eee; }
   a { color: #9dc1ff; }
@@ -28,6 +30,7 @@ th, td { text-align: left; padding: 0.3rem 0.5rem; border-bottom: 1px solid #ccc
   .error { color: #ffb4b4; }
   th, td { border-bottom-color: #555; }
   .badge { background: #333; color: #eee; }
+  pre { background: #222; border-color: #555; }
 }
 </style>
 </head>
@@ -55,6 +58,7 @@ th, td { text-align: left; padding: 0.3rem 0.5rem; border-bottom: 1px solid #ccc
 {{define "home"}}
 {{template "shell-start" .}}
 <p>Signed in as {{.User}}.</p>
+<p><a href="/hosts/new">Add host</a></p>
 {{template "trend" .}}
 <table>
 <tr><th>Host</th><th>Last report</th><th>Pending</th><th>Security</th><th>Unattended</th><th>Agent</th><th></th></tr>
@@ -149,5 +153,28 @@ th, td { text-align: left; padding: 0.3rem 0.5rem; border-bottom: 1px solid #ccc
 <label>Confirm <input name="confirm" type="password" autocomplete="new-password" required></label>
 <button type="submit">Save password</button>
 </form>
+{{template "shell-end" .}}
+{{end}}
+
+{{define "add-host"}}
+{{template "shell-start" .}}
+<p><a href="/">Fleet</a></p>
+{{if .Code}}
+<p>Enrollment code: <code>{{.Code}}</code></p>
+<p>This code works once and expires in 24 hours.</p>
+<p>Run this on the new host:</p>
+<pre><code>{{.Blurb}}</code></pre>
+<p>Install and enroll need sudo once. After that, the agent runs as the unprivileged spm user.</p>
+<form method="post" action="/hosts/new">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<button type="submit">Generate another code</button>
+</form>
+{{else}}
+<p>Generate a one-time enrollment code and the commands to install and enroll the agent on a new host.</p>
+<form method="post" action="/hosts/new">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<button type="submit">Generate enrollment code</button>
+</form>
+{{end}}
 {{template "shell-end" .}}
 {{end}}

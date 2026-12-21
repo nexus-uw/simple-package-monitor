@@ -54,6 +54,8 @@ func New(st *store.Store, status func(string) string, log io.Writer, publicHost 
 // Mount registers the UI routes. API routes are not registered here.
 func (u *UI) Mount(mux *http.ServeMux) {
 	mux.HandleFunc("GET /{$}", u.requireAuth(u.home))
+	mux.HandleFunc("GET /hosts/new", u.requireAuth(u.addHostForm))
+	mux.HandleFunc("POST /hosts/new", u.requireAuth(u.csrfSession(u.addHost)))
 	mux.HandleFunc("GET /hosts/{name}", u.requireAuth(u.host))
 	mux.HandleFunc("POST /hosts/{name}/revoke", u.requireAuth(u.csrfSession(u.revoke)))
 	mux.HandleFunc("GET /login", u.loginForm)
@@ -75,6 +77,8 @@ type page struct {
 	Rows    []Row
 	Host    HostPage
 	Trend   Trend
+	Code    string
+	Blurb   string
 }
 
 func (u *UI) loginForm(w http.ResponseWriter, r *http.Request) {
