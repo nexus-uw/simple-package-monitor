@@ -59,6 +59,9 @@ func (u *UI) Mount(mux *http.ServeMux) {
 	mux.HandleFunc("POST /hosts/new", u.requireAuth(u.csrfSession(u.addHost)))
 	mux.HandleFunc("GET /hosts/{name}", u.requireAuth(u.host))
 	mux.HandleFunc("POST /hosts/{name}/revoke", u.requireAuth(u.csrfSession(u.revoke)))
+	mux.HandleFunc("GET /tokens", u.requireAuth(u.tokensPage))
+	mux.HandleFunc("POST /tokens", u.requireAuth(u.csrfSession(u.createToken)))
+	mux.HandleFunc("POST /tokens/{id}/revoke", u.requireAuth(u.csrfSession(u.revokeToken)))
 	mux.HandleFunc("GET /login", u.loginForm)
 	mux.HandleFunc("POST /login", u.csrfAnon(u.login))
 	mux.HandleFunc("POST /logout", u.requireAuth(u.csrfSession(u.logout)))
@@ -69,18 +72,21 @@ func (u *UI) Mount(mux *http.ServeMux) {
 }
 
 type page struct {
-	Title     string
-	Body      string
-	Error     string
-	User      string
-	AskName   bool
-	CSRF      string
-	Rows      []Row
-	Host      HostPage
-	Trend     Trend
-	Code      string
-	Blurb     string
-	KEVBanner string
+	Title        string
+	Body         string
+	Error        string
+	User         string
+	AskName      bool
+	CSRF         string
+	Rows         []Row
+	Host         HostPage
+	Trend        Trend
+	Code         string
+	Blurb        string
+	KEVBanner    string
+	Tokens       []TokenRow
+	NewToken     string
+	NewTokenName string
 }
 
 func (u *UI) loginForm(w http.ResponseWriter, r *http.Request) {

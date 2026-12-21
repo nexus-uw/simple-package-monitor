@@ -159,4 +159,27 @@ CREATE TABLE IF NOT EXISTS vuln_sync (
 	synced_at INTEGER NOT NULL
 );
 `,
+	`
+CREATE TABLE IF NOT EXISTS api_tokens (
+	id INTEGER PRIMARY KEY AUTOINCREMENT,
+	name TEXT NOT NULL UNIQUE,
+	scope TEXT NOT NULL,
+	token_hash TEXT NOT NULL UNIQUE,
+	created_at INTEGER NOT NULL,
+	last_used_at INTEGER,
+	revoked_at INTEGER
+);
+
+CREATE TABLE IF NOT EXISTS api_audit_log (
+	id INTEGER PRIMARY KEY AUTOINCREMENT,
+	occurred_at INTEGER NOT NULL,
+	token_id INTEGER,
+	token_name TEXT NOT NULL,
+	surface TEXT NOT NULL,
+	action TEXT NOT NULL,
+	status TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS api_audit_log_occurred ON api_audit_log(occurred_at);
+`,
 }

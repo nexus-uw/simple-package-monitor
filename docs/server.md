@@ -35,6 +35,7 @@ Version headers follow [versioning.md](versioning.md). `410` is not returned whi
 | `SPM_ALERT_PATCH_DAYS` | 7 |
 | `ROLLUP_RETENTION_DAYS` | 400, and never below 90 |
 | `SPM_VULN_SYNC` | on; set `off` to stop OSV.dev and CISA KEV lookups |
+| `SPM_MCP_ENABLED` | off (alias `MCP_ENABLED`); set `true` to expose the read-only `/mcp` Streamable HTTP endpoint |
 
 `GET /healthz` runs `SELECT 1` with a one-second timeout. `200` and `ok` means the database answered.
 
@@ -56,6 +57,28 @@ spm-server user reset-password ada
 ```
 
 Each command prints a one-time `/reset/<token>` URL. Open that path, or the startup `/setup/<token>` path, to set a password. Then use `/login`. The session cookie is always `HttpOnly`, `SameSite=Strict`, and `Secure`. UI form posts send a CSRF token; `/api/v1/report` and `/api/v1/enroll` stay on bearer tokens. Five failed logins in 15 minutes lock that username for 15 minutes, and 30 failures from one client address do the same. Both counters are in memory for this process. The login page still says `Invalid username or password.` `spm-server user reset-password` clears that user's lock.
+
+## Read-only API tokens, JSON API, and MCP
+
+Read-only API tokens can be created and revoked in the web UI at `/tokens` or via the CLI on the server:
+
+```
+spm-server token add --name reader --scope read
+spm-server token list
+spm-server token revoke reader
+```
+
+Tokens use the `spm_ro_` prefix, only their SHA-256 hash is stored in `api_tokens`, and only the `read` scope is supported. Every authenticated JSON API or MCP call is rate-limited per token (60 req/min, burst 20) and recorded in `api_audit_log`.
+
+Read-only JSON endpoints (require `Authorization: Bearer <token>`; UI cookies and agent host tokens are rejected):
+
+- `GET /api/v1/summary`
+- `GET /api/v1/hosts` (`?stale=true&security=true&reboot=true&kev=true&limit=50`)
+- `GET /api/v1/hosts/{host}` (matches host `name`, or `hostname` if unambiguous)
+- `GET /api/v1/security/pending` (`?limit=50`)
+- `GET /api/v1/trends` (`?days=90&host=...`)
+
+When `SPM_MCP_ENABLED=true` (or `MCP_ENABLED=true`) is set, `/mcp` serves a stateless Streamable HTTP MCP endpoint backed by the same read-only query layer with five read-only tools (`fleet_summary`, `list_hosts`, `get_host`, `list_pending_security`, `get_trends`). When disabled, `/mcp` returns `404`. `/mcp` also validates `Origin` and `Host` against `SPM_PUBLIC_URL` (when set) or rejects cross-origin requests where `Origin` does not match `Host` with `403`.
 
 ## Deferred
 

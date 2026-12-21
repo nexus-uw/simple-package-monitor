@@ -106,6 +106,39 @@ Each report includes `host.environment` (`bare-metal`, `vm`, `container`, or `un
 
 OSV.dev indexes Debian and Ubuntu by source package, so the server maps reported binary package names to source names with the distribution's `Packages.gz` indexes (deb.debian.org, archive.ubuntu.com, or ports.ubuntu.com) and caches that mapping. All feed requests use HTTPS. A pending package is matched against its installed version, and CVEs that still affect the candidate version are dropped, so the list is what the update fixes. The distribution's own rating (Ubuntu priority, Debian urgency) is used when present; otherwise the CVSS v3 score is mapped to critical, high, medium, or low. The host page lists up to 12 CVE links per package.
 
+## Read-only API and MCP
+
+Mint a read-only API token in the web UI at `/tokens` or on the server:
+
+```
+spm-server token add --name reader --scope read
+spm-server token list
+spm-server token revoke reader
+```
+
+The token is shown once (only its SHA-256 hash is stored) and authenticates read-only endpoints via `Authorization: Bearer <token>` (UI session cookies and agent host tokens are not accepted):
+
+- `GET /api/v1/summary`
+- `GET /api/v1/hosts` (`?stale=true&security=true&reboot=true&kev=true&limit=50`)
+- `GET /api/v1/hosts/{host}`
+- `GET /api/v1/security/pending` (`?limit=50`)
+- `GET /api/v1/trends` (`?days=90&host=...`)
+
+An optional read-only Streamable HTTP MCP endpoint is available at `/mcp` when `SPM_MCP_ENABLED=true` (or `MCP_ENABLED=true`) is set on the server. It is off by default and exposes only five read-only tools (`fleet_summary`, `list_hosts`, `get_host`, `list_pending_security`, `get_trends`). Example client configuration:
+
+```json
+{
+  "mcpServers": {
+    "spm": {
+      "url": "https://spm.example.com/mcp",
+      "headers": {
+        "Authorization": "Bearer spm_ro_YOUR_TOKEN"
+      }
+    }
+  }
+}
+```
+
 ## Test
 
 `make test` runs the unit tests. The upgrade parser is checked against captured `apt-get -s upgrade` output from Debian 12, Debian 13, Ubuntu 22.04, and Ubuntu 24.04.

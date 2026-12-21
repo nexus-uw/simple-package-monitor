@@ -18,6 +18,7 @@ import (
 
 	"github.com/nexus-uw/simple-package-monitor/internal/alert"
 	"github.com/nexus-uw/simple-package-monitor/internal/buildinfo"
+	"github.com/nexus-uw/simple-package-monitor/internal/readapi"
 	"github.com/nexus-uw/simple-package-monitor/internal/server"
 	"github.com/nexus-uw/simple-package-monitor/internal/store"
 	"github.com/nexus-uw/simple-package-monitor/internal/ui"
@@ -58,6 +59,8 @@ func run(args []string, getenv func(string) string, stdout, stderr io.Writer, ct
 		return enrollCode(args[1:], getenv, stdout, stderr, ctx)
 	case "user":
 		return userCmd(args[1:], getenv, stdout, stderr, ctx)
+	case "token":
+		return tokenCmd(args[1:], getenv, stdout, stderr, ctx)
 	case "ntfy-test":
 		return ntfyTest(args[1:], getenv, stdout, stderr, ctx)
 	default:
@@ -75,6 +78,9 @@ func usage(w io.Writer) {
 	fmt.Fprintf(w, "       spm-server enroll-code\n")
 	fmt.Fprintf(w, "       spm-server user add <name>\n")
 	fmt.Fprintf(w, "       spm-server user reset-password <name>\n")
+	fmt.Fprintf(w, "       spm-server token add --name <name> [--scope read]\n")
+	fmt.Fprintf(w, "       spm-server token list\n")
+	fmt.Fprintf(w, "       spm-server token revoke <name-or-id>\n")
 	fmt.Fprintf(w, "       spm-server ntfy-test\n\n")
 	fmt.Fprintf(w, "Serves plain HTTP. A reverse proxy terminates TLS.\n")
 	fmt.Fprintf(w, "SPM_LISTEN_ADDR is the listen address (default :8080).\n")
@@ -86,7 +92,8 @@ func usage(w io.Writer) {
 	fmt.Fprintf(w, "SPM_ALERT_STALE_HOURS defaults to 12. SPM_ALERT_PATCH_DAYS defaults to 7.\n")
 	fmt.Fprintf(w, "ROLLUP_RETENTION_DAYS defaults to 400 and must be at least 90.\n")
 	fmt.Fprintf(w, "SPM_PUBLIC_URL is the https browser origin when a proxy rewrites Host.\n")
-	fmt.Fprintf(w, "SPM_VULN_SYNC defaults to on: OSV.dev severity and CISA KEV lookups. Set off when offline.\n\n")
+	fmt.Fprintf(w, "SPM_VULN_SYNC defaults to on: OSV.dev severity and CISA KEV lookups. Set off when offline.\n")
+	fmt.Fprintf(w, "SPM_MCP_ENABLED (or MCP_ENABLED) defaults to off. Set true to expose /mcp.\n\n")
 	fmt.Fprintf(w, "  spm-server --version       print the version and exit\n")
 	fmt.Fprintf(w, "  spm-server healthcheck     GET local /healthz and exit 0 on 200 ok\n")
 	fmt.Fprintf(w, "  spm-server host add <name> print a one-time host token\n")
@@ -155,7 +162,12 @@ func serve(ctx context.Context, getenv func(string) string, addr string, stderr 
 		fmt.Fprintf(stderr, "spm-server: %s\n", err)
 		return 1
 	}
-	return serveListener(ctx, ln, stderr, server.NewPublic(st, pol, stderr, publicHost))
+	mcpEnabled, err := readapi.MCPEnabled(getenv)
+	if err != nil {
+		fmt.Fprintf(stderr, "spm-server: %s\n", err)
+		return 1
+	}
+	return serveListener(ctx, ln, stderr, server.NewWithOptions(st, pol, stderr, publicHost, mcpEnabled))
 }
 
 func serveListener(ctx context.Context, ln net.Listener, stderr io.Writer, h http.Handler) int {
