@@ -92,8 +92,16 @@ grep -q "^AppArmorProfile=-spm-agent" /usr/lib/systemd/system/spm-agent.service
 grep -q "^disable spm-agent.timer" /usr/lib/systemd/system-preset/50-spm-agent.preset
 
 su -s /bin/sh spm -c "/usr/bin/spm-agent --dump" > /tmp/report.json
-grep -q "\"schema_version\": 1" /tmp/report.json
-grep -q "\"held_back\":" /tmp/report.json
+check_report() {
+  grep -q "$1" /tmp/report.json || { echo "report.json is missing $2" >&2; cat /tmp/report.json >&2; exit 1; }
+}
+check_report "\"schema_version\": 1" "schema_version 1"
+check_report "\"pending_count\":" pending_count
+check_report "\"packages\":" packages
+# held_back is a field of each package, so it is absent when nothing is pending.
+if ! grep -q "\"pending_count\": 0," /tmp/report.json; then
+  check_report "\"held_back\":" held_back
+fi
 
 apt-get purge -y spm-agent
 if getent passwd spm >/dev/null 2>&1; then
