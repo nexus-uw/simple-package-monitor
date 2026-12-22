@@ -106,7 +106,7 @@ code { font-family: monospace; }
 {{define "home"}}
 {{template "shell-start" .}}
 <p>Signed in as {{.User}}.</p>
-<p><a href="/hosts/new">Add host</a></p>
+<p><a href="/hosts/new">Add host</a> · <a href="/tokens">API tokens</a></p>
 {{if .KEVBanner}}<p class="banner kev" role="alert">{{.KEVBanner}}</p>{{end}}
 {{template "trend" .}}
 <table>
@@ -238,5 +238,35 @@ code { font-family: monospace; }
 <button type="submit">Generate enrollment code</button>
 </form>
 {{end}}
+{{template "shell-end" .}}
+{{end}}
+
+{{define "tokens"}}
+{{template "shell-start" .}}
+<p><a href="/">Fleet</a></p>
+{{if .NewToken}}
+<p>Created read-only token <strong>{{.NewTokenName}}</strong>. Copy this token now — it will not be shown again:</p>
+<pre><code>{{.NewToken}}</code></pre>
+{{end}}
+<form method="post" action="/tokens">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<label>Token name <input name="name" required pattern="[A-Za-z0-9._-]{1,64}" placeholder="e.g. claude-desktop"></label>
+<button type="submit">Create read-only token</button>
+</form>
+<table>
+<tr><th>Name</th><th>Scope</th><th>Created (UTC)</th><th>Last used (UTC)</th><th>Status</th><th></th></tr>
+{{range .Tokens}}
+<tr>
+<td>{{.Name}}</td>
+<td>{{.Scope}}</td>
+<td>{{.Created}}</td>
+<td>{{.LastUsed}}</td>
+<td>{{if .Active}}<span class="badge life ok">active</span>{{else}}<span class="badge">revoked</span>{{end}}</td>
+<td>{{if .Active}}<form method="post" action="/tokens/{{.ID}}/revoke"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="danger" type="submit">Revoke</button></form>{{end}}</td>
+</tr>
+{{else}}
+<tr><td colspan="6">No API tokens yet.</td></tr>
+{{end}}
+</table>
 {{template "shell-end" .}}
 {{end}}

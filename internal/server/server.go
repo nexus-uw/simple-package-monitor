@@ -14,7 +14,9 @@ import (
 	"time"
 
 	"github.com/nexus-uw/simple-package-monitor/internal/api"
+	"github.com/nexus-uw/simple-package-monitor/internal/buildinfo"
 	"github.com/nexus-uw/simple-package-monitor/internal/push"
+	"github.com/nexus-uw/simple-package-monitor/internal/readapi"
 	"github.com/nexus-uw/simple-package-monitor/internal/report"
 	"github.com/nexus-uw/simple-package-monitor/internal/store"
 	"github.com/nexus-uw/simple-package-monitor/internal/ui"
@@ -34,6 +36,11 @@ func New(st *store.Store, pol Policy, log io.Writer) http.Handler {
 // NewPublic is New with the browser host from SPM_PUBLIC_URL.
 // An empty publicHost compares CSRF Origin to the request Host.
 func NewPublic(st *store.Store, pol Policy, log io.Writer, publicHost string) http.Handler {
+	return NewWithOptions(st, pol, log, publicHost, false)
+}
+
+// NewWithOptions is NewPublic with optional MCP endpoint mounting.
+func NewWithOptions(st *store.Store, pol Policy, log io.Writer, publicHost string, mcpEnabled bool) http.Handler {
 	if log == nil {
 		log = io.Discard
 	}
@@ -42,13 +49,21 @@ func NewPublic(st *store.Store, pol Policy, log io.Writer, publicHost string) ht
 	mux.HandleFunc("GET /healthz", s.healthz)
 	mux.HandleFunc("POST "+api.V1+"report", s.report)
 	mux.HandleFunc("POST "+api.V1+"enroll", s.enroll)
-	ui.New(st, func(version string) string {
+	statusFn := func(version string) string {
 		label, err := Status(version, pol)
 		if err != nil {
 			return ""
 		}
 		return label
-	}, log, publicHost).Mount(mux)
+	}
+	readapi.NewHandler(st, readapi.Options{
+		Status:     statusFn,
+		Log:        log,
+		PublicHost: publicHost,
+		Version:    buildinfo.Version,
+		MCPEnabled: mcpEnabled,
+	}).Mount(mux)
+	ui.New(st, statusFn, log, publicHost).Mount(mux)
 	return mux
 }
 
