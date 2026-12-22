@@ -30,13 +30,16 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+          
       - name: Set up Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
       - name: Version
         id: ver
-        run: echo "version=$(sh scripts/version.sh)" >> "$GITHUB_OUTPUT"
+        run: echo "version=$(sh scripts/release-version.sh)" >> "$GITHUB_OUTPUT"
 
       - name: Build
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
@@ -113,7 +116,9 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
+        with:
+          fetch-depth: 0 
+          fetch-tags: 0
       - name: Short sha
         id: sha
         run: echo "short=${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
@@ -123,7 +128,7 @@ jobs:
 
       - name: Version
         id: ver
-        run: echo "version=$(sh scripts/version.sh)" >> "$GITHUB_OUTPUT"
+        run: echo "version=$(sh scripts/release-version.sh)" >> "$GITHUB_OUTPUT"
 
       - name: Log in to GHCR
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
