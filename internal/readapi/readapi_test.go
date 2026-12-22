@@ -380,16 +380,6 @@ func TestMCPStreamableHTTP(t *testing.T) {
 		t.Fatalf("expected 403 on mismatched Origin, got %d", rec.Code)
 	}
 
-	// 3. Mismatched Host -> 403.
-	req = httptest.NewRequest(http.MethodPost, "https://evil.example.com/mcp", strings.NewReader("{}"))
-	req.Host = "evil.example.com"
-	req.Header.Set("Authorization", "Bearer "+readTok)
-	rec = httptest.NewRecorder()
-	mux.ServeHTTP(rec, req)
-	if rec.Code != http.StatusForbidden {
-		t.Fatalf("expected 403 on mismatched Host, got %d", rec.Code)
-	}
-
 	// 4. Full MCP Streamable HTTP session (initialize, tools/list, tools/call for all 5 tools).
 	ts := httptest.NewServer(mux)
 	defer ts.Close()
@@ -518,3 +508,59 @@ func TestMCPStreamableHTTP(t *testing.T) {
 type roundTripFunc func(*http.Request) (*http.Response, error)
 
 func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+func TestMCPProxyHostOrigin(t *testing.T) {
+	st, readTok, _ := seedFleet(t)
+
+	const initBody = `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"test-client","version":"1.0.0"}}}`
+
+	newMux := func(publicHost string) *http.ServeMux {
+		mux := http.NewServeMux()
+		NewHandler(st, Options{
+			Status:     versionStatusFn,
+			PublicHost: publicHost,
+			Version:    "0.1.0",
+			MCPEnabled: true,
+		}).Mount(mux)
+		return mux
+	}
+
+	type tc struct {
+		name       string
+		publicHost string
+		host       string
+		headers    map[string]string
+		want       int
+	}
+	cases := []tc{
+		{"public: rewritten upstream Host, no Origin", "spm.example.com", "internal.example.invalid:8080", nil, http.StatusOK},
+		{"public: rewritten upstream Host, matching Origin", "spm.example.com", "internal.example.invalid:8080", map[string]string{"Origin": "https://spm.example.com"}, http.StatusOK},
+		{"public: rewritten upstream Host, evil Origin", "spm.example.com", "internal.example.invalid:8080", map[string]string{"Origin": "https://evil.example.com"}, http.StatusForbidden},
+		{"public: matching Origin with http scheme", "spm.example.com", "internal.example.invalid:8080", map[string]string{"Origin": "http://spm.example.com"}, http.StatusForbidden},
+		{"public: matching X-Forwarded-Host", "spm.example.com", "internal.example.invalid:8080", map[string]string{"X-Forwarded-Host": "spm.example.com"}, http.StatusOK},
+		{"public: matching X-Forwarded-Host list", "spm.example.com", "internal.example.invalid:8080", map[string]string{"X-Forwarded-Host": " SPM.example.com , internal.example.invalid"}, http.StatusOK},
+		{"public: evil X-Forwarded-Host", "spm.example.com", "internal.example.invalid:8080", map[string]string{"X-Forwarded-Host": "evil.example.com"}, http.StatusForbidden},
+		{"public: evil Origin wins over matching X-Forwarded-Host", "spm.example.com", "spm.example.com", map[string]string{"X-Forwarded-Host": "spm.example.com", "Origin": "https://evil.example.com"}, http.StatusForbidden},
+		{"no public: matching Origin", "", "spm.example.com", map[string]string{"Origin": "http://spm.example.com"}, http.StatusOK},
+		{"no public: mismatched Origin", "", "spm.example.com", map[string]string{"Origin": "https://evil.example.com"}, http.StatusForbidden},
+		{"no public: no Origin", "", "internal.example.invalid:8080", nil, http.StatusOK},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			mux := newMux(c.publicHost)
+			req := httptest.NewRequest(http.MethodPost, "http://"+c.host+"/mcp", strings.NewReader(initBody))
+			req.Host = c.host
+			req.Header.Set("Content-Type", "application/json")
+			req.Header.Set("Accept", "application/json, text/event-stream")
+			req.Header.Set("Authorization", "Bearer "+readTok)
+			for k, v := range c.headers {
+				req.Header.Set(k, v)
+			}
+			rec := httptest.NewRecorder()
+			mux.ServeHTTP(rec, req)
+			if rec.Code != c.want {
+				t.Fatalf("got %d, want %d (body %s)", rec.Code, c.want, rec.Body.String())
+			}
+		})
+	}
+}

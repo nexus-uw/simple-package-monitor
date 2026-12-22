@@ -182,25 +182,36 @@ func (h *Handler) mcpHandler() http.Handler {
 }
 
 // mcpHostOriginOK enforces DNS rebinding protection on /mcp:
-//   - When SPM_PUBLIC_URL (publicHost) is configured, Host must match publicHost
-//     and any Origin header must be https://<publicHost>.
+//   - When SPM_PUBLIC_URL (publicHost) is configured, r.Host is not checked,
+//     because SPM_PUBLIC_URL exists for reverse proxies that rewrite Host to an
+//     internal/upstream hostname (as with the UI's Origin check). If
+//     X-Forwarded-Host is present, its first comma-separated value must equal
+//     publicHost, and any Origin header must be https://<publicHost>.
 //   - Otherwise, any Origin header must match the request Host.
 func (h *Handler) mcpHostOriginOK(r *http.Request) bool {
+	origin := strings.TrimSpace(r.Header.Get("Origin"))
 	if h.publicHost != "" {
-		if !strings.EqualFold(strings.TrimSpace(r.Host), h.publicHost) {
+		if xfh := r.Header.Get("X-Forwarded-Host"); strings.TrimSpace(xfh) != "" {
+			first := strings.TrimSpace(strings.Split(xfh, ",")[0])
+			if !strings.EqualFold(first, h.publicHost) {
+				return false
+			}
+		}
+		if origin == "" {
+			return true
+		}
+		parsed, err := url.Parse(origin)
+		if err != nil || parsed.Host == "" {
 			return false
 		}
+		return strings.EqualFold(parsed.Scheme, "https") && strings.EqualFold(parsed.Host, h.publicHost)
 	}
-	origin := strings.TrimSpace(r.Header.Get("Origin"))
 	if origin == "" {
 		return true
 	}
 	parsed, err := url.Parse(origin)
 	if err != nil || parsed.Host == "" {
 		return false
-	}
-	if h.publicHost != "" {
-		return strings.EqualFold(parsed.Scheme, "https") && strings.EqualFold(parsed.Host, h.publicHost)
 	}
 	return strings.EqualFold(parsed.Host, r.Host)
 }

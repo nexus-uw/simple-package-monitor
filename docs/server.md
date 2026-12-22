@@ -78,7 +78,7 @@ Read-only JSON endpoints (require `Authorization: Bearer <token>`; UI cookies an
 - `GET /api/v1/security/pending` (`?limit=50`)
 - `GET /api/v1/trends` (`?days=90&host=...`)
 
-When `SPM_MCP_ENABLED=true` (or `MCP_ENABLED=true`) is set, `/mcp` serves a stateless Streamable HTTP MCP endpoint backed by the same read-only query layer with five read-only tools (`fleet_summary`, `list_hosts`, `get_host`, `list_pending_security`, `get_trends`). When disabled, `/mcp` returns `404`. `/mcp` also validates `Origin` and `Host` against `SPM_PUBLIC_URL` (when set) or rejects cross-origin requests where `Origin` does not match `Host` with `403`.
+When `SPM_MCP_ENABLED=true` (or `MCP_ENABLED=true`) is set, `/mcp` serves a stateless Streamable HTTP MCP endpoint backed by the same read-only query layer with five read-only tools (`fleet_summary`, `list_hosts`, `get_host`, `list_pending_security`, `get_trends`). When disabled, `/mcp` returns `404`. When `SPM_PUBLIC_URL` is set, `/mcp` does not check the request `Host`, because a reverse proxy may rewrite it to an internal hostname. It rejects a request with `403` if `X-Forwarded-Host` is present and its first value is not the `SPM_PUBLIC_URL` host, or if `Origin` is present and is not the `SPM_PUBLIC_URL` origin. When `SPM_PUBLIC_URL` is unset, it rejects cross-origin requests where `Origin` does not match `Host` with `403`.
 
 ## Deferred
 
