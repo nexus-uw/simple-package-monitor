@@ -62,8 +62,17 @@ func NewWithOptions(st *store.Store, pol Policy, log io.Writer, publicHost strin
 		PublicHost: publicHost,
 		Version:    buildinfo.Version,
 		MCPEnabled: mcpEnabled,
+		FleetLatest: &readapi.FleetLatestPolicy{
+			Latest:         pol.Latest,
+			Min:            pol.Min,
+			LatestExplicit: pol.LatestExplicit,
+		},
 	}).Mount(mux)
-	ui.New(st, statusFn, log, publicHost).Mount(mux)
+	ui.New(st, ui.AgentPolicy{
+		Latest:         pol.Latest,
+		Min:            pol.Min,
+		LatestExplicit: pol.LatestExplicit,
+	}, log, publicHost).Mount(mux)
 	return mux
 }
 

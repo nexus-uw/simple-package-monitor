@@ -129,7 +129,7 @@ func TestFleetSortKEVAndSeverity(t *testing.T) {
 		{Name: "high", Security: 1, Pending: 1, MaxSeverity: "high", Checked: true},
 		{Name: "kev", Security: 1, Pending: 1, MaxSeverity: "low", KEVCount: 1, Checked: true},
 		{Name: "crit", Security: 1, Pending: 1, MaxSeverity: "critical", Checked: true},
-	}, time.Now(), nil)
+	}, time.Now(), ui.AgentPolicy{}, "")
 	var got []string
 	for _, r := range rows {
 		got = append(got, r.Name)

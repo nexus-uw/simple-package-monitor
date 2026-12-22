@@ -37,7 +37,7 @@ func TestTokensPage(t *testing.T) {
 	}
 
 	mux := http.NewServeMux()
-	New(st, nil, nil, "spm.example.com").Mount(mux)
+	New(st, AgentPolicy{}, nil, "spm.example.com").Mount(mux)
 
 	// 1. Unauthenticated redirects to /login.
 	req := httptest.NewRequest(http.MethodGet, "https://spm.example.com/tokens", nil)

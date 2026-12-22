@@ -233,6 +233,18 @@ func TestStatusAndPolicy(t *testing.T) {
 	if err != nil || got.Latest != "1.4.0" || got.Min != "" {
 		t.Fatalf("default policy %+v %v", got, err)
 	}
+	if got.LatestExplicit {
+		t.Fatalf("default policy marked explicit: %+v", got)
+	}
+	explicit, err := PolicyFromEnv(func(k string) string {
+		if k == "SPM_LATEST_AGENT_VERSION" {
+			return "0.1.0~git45.bbb"
+		}
+		return ""
+	}, "1.4.0")
+	if err != nil || explicit.Latest != "0.1.0~git45.bbb" || !explicit.LatestExplicit {
+		t.Fatalf("explicit policy %+v %v", explicit, err)
+	}
 	if _, err := PolicyFromEnv(func(k string) string {
 		if k == "SPM_MIN_AGENT_VERSION" {
 			return "v1.2.3"

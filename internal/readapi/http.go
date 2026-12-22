@@ -36,6 +36,9 @@ type Options struct {
 	Version    string
 	MCPEnabled bool
 	Limiter    *Limiter
+	// FleetLatest, when set, makes version_status follow the UI's fleet-max
+	// fallback instead of Status.
+	FleetLatest *FleetLatestPolicy
 }
 
 // NewHandler creates a Handler backed by st.
@@ -52,8 +55,12 @@ func NewHandler(st *store.Store, opts Options) *Handler {
 	if ver == "" {
 		ver = "0.0.0-dev"
 	}
+	svc := NewService(st, opts.Status)
+	if opts.FleetLatest != nil {
+		svc.UseFleetLatest(*opts.FleetLatest)
+	}
 	return &Handler{
-		svc:        NewService(st, opts.Status),
+		svc:        svc,
 		st:         st,
 		limiter:    lim,
 		log:        log,

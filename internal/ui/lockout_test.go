@@ -31,7 +31,7 @@ func TestLoginLockout(t *testing.T) {
 		t.Fatal(err)
 	}
 	var logs bytes.Buffer
-	u := New(st, func(string) string { return "" }, &logs, "")
+	u := New(st, AgentPolicy{}, &logs, "")
 	start := time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)
 	cur := start
 	u.now = func() time.Time { return cur }

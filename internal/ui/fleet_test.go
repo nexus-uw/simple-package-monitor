@@ -15,16 +15,8 @@ func TestFleetSortWorstFirst(t *testing.T) {
 		{Name: "old", Hostname: "old.example", AgentVersion: "0.9.0", Pending: 9, LastSeen: now.Add(-48 * time.Hour)},
 		{Name: "quiet", Hostname: "quiet.example", AgentVersion: "1.2.0"},
 	}
-	rows := BuildFleet(hosts, now, func(v string) string {
-		switch v {
-		case "0.9.0":
-			return "unsupported"
-		case "1.0.0":
-			return "outdated"
-		default:
-			return ""
-		}
-	})
+	pol := AgentPolicy{Latest: "1.2.0", Min: "1.0.0", LatestExplicit: true}
+	rows := BuildFleet(hosts, now, pol, pol.EffectiveLatest(fleetAgentVersions(hosts)))
 	want := []string{"quiet", "old", "secure", "fresh"}
 	if len(rows) != len(want) {
 		t.Fatalf("%d rows", len(rows))

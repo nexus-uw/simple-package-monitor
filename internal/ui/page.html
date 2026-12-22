@@ -54,6 +54,11 @@ code { font-family: monospace; }
 .life.ok { background: #dcf3e1; color: #14532d; }
 .life.warn { background: #fbeecb; color: #6b4a00; }
 .life.bad { background: #f8d7d7; color: #6b1212; }
+.agent { white-space: nowrap; }
+.agent.warn { background: #fbeecb; color: #6b4a00; }
+.agent.bad { background: #f8d7d7; color: #6b1212; }
+.callout { padding: 0.4rem 0.6rem; border-left: 4px solid #b8860b; background: #fbeecb; color: #6b4a00; }
+.callout.bad { border-left-color: #a33; background: #f8d7d7; color: #6b1212; }
 @media (prefers-color-scheme: dark) {
   body { background: #141414; color: #eee; }
   a { color: #9dc1ff; }
@@ -79,6 +84,10 @@ code { font-family: monospace; }
     --trend-axis: #7a7a7a; --trend-line: #8fb4ff; --trend-point: #a9c6ff;
     --trend-bar: #7f9fdc; --trend-muted: #b5b5b5;
   }
+  .agent.warn { background: #4a3a12; color: #ffe1a3; }
+  .agent.bad { background: #4a2424; color: #ffd0d0; }
+  .callout { border-left-color: #d4a72c; background: #4a3a12; color: #ffe1a3; }
+  .callout.bad { border-left-color: #c88; background: #4a2424; color: #ffd0d0; }
 }
 </style>
 </head>
@@ -109,6 +118,7 @@ code { font-family: monospace; }
 <p><a href="/hosts/new">Add host</a> · <a href="/tokens">API tokens</a></p>
 {{if .KEVBanner}}<p class="banner kev" role="alert">{{.KEVBanner}}</p>{{end}}
 {{template "trend" .}}
+{{if .Agents.Text}}<p class="callout {{.Agents.Class}}">{{.Agents.Text}}</p>{{end}}
 <table>
 <tr><th>Host</th><th>OS</th><th>Type</th><th>Last report</th><th>Pending</th><th>Security</th><th>Unattended</th><th>Agent</th><th></th></tr>
 {{range .Rows}}
@@ -120,7 +130,7 @@ code { font-family: monospace; }
 <td>{{.Pending}}</td>
 <td>{{.Security}}{{if .Severity.Label}} <span class="sev {{.Severity.Class}}" title="{{.Severity.Title}}">{{.Severity.Label}}</span>{{end}}{{if .KEVBadge.Label}} <span class="sev kev" title="{{.KEVBadge.Title}}">{{.KEVBadge.Label}}</span>{{end}}</td>
 <td>{{.Unattended}}</td>
-<td>{{.AgentVersion}}{{if .AgentStatus}} <span class="badge">{{.AgentStatus}}</span>{{end}}</td>
+<td>{{.AgentVersion}}{{if .AgentStatus}} <span class="badge agent {{.AgentBadge.Class}}" title="{{.AgentBadge.Title}}">{{.AgentStatus}}</span>{{end}}</td>
 <td>{{if .Stale}}stale{{end}}</td>
 </tr>
 {{else}}
@@ -144,7 +154,7 @@ code { font-family: monospace; }
 {{else}}
 <p>{{.Host.OS}} {{.Host.Arch}}{{if .Host.Lifecycle.Label}} <span class="badge life {{.Host.Lifecycle.Class}}" title="{{.Host.Lifecycle.Title}}">{{.Host.Lifecycle.Label}}</span>{{end}}</p>
 {{if .Host.HostType}}<p>Host type: {{.Host.HostType}}</p>{{end}}
-<p>Agent {{.Host.AgentVersion}}{{if .Host.AgentStatus}} <span class="badge">{{.Host.AgentStatus}}</span>{{end}}</p>
+<p>Agent {{.Host.AgentVersion}}{{if .Host.AgentStatus}} <span class="badge agent {{.Host.AgentBadge.Class}}" title="{{.Host.AgentBadge.Title}}">{{.Host.AgentStatus}}</span>{{if .Host.LatestAgentVersion}} (latest {{.Host.LatestAgentVersion}}){{end}}. Upgrade with <code>sudo apt update &amp;&amp; sudo apt install spm-agent</code>.{{end}}</p>
 <p>Last report {{.Host.LastReport}}{{if .Host.Stale}} stale{{end}}</p>
 <p>Reboot {{if .Host.Reboot}}yes{{else}}no{{end}}</p>
 <table>
