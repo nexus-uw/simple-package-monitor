@@ -68,10 +68,17 @@ fi
 
 test -f /usr/lib/systemd/system/spm-agent.service
 test -f /usr/lib/systemd/system/spm-agent.timer
+test -f /usr/lib/systemd/system/spm-agent-boot.timer
 if [ -e /etc/systemd/system/timers.target.wants/spm-agent.timer ] || [ -e /etc/systemd/system/multi-user.target.wants/spm-agent.timer ]; then
   echo "timer is enabled" >&2
   exit 1
 fi
+if [ -e /etc/systemd/system/timers.target.wants/spm-agent-boot.timer ]; then
+  echo "boot timer is enabled" >&2
+  exit 1
+fi
+grep -q "^OnBootSec=2min" /usr/lib/systemd/system/spm-agent-boot.timer
+grep -q "^Unit=spm-agent.service" /usr/lib/systemd/system/spm-agent-boot.timer
 grep -q "^NoNewPrivileges=yes" /usr/lib/systemd/system/spm-agent.service
 grep -q "^ProtectSystem=strict" /usr/lib/systemd/system/spm-agent.service
 grep -q "^ProtectHome=yes" /usr/lib/systemd/system/spm-agent.service
@@ -90,6 +97,7 @@ if [ "$(stat -c %a /etc/apparmor.d/spm-agent)" != 644 ]; then
 fi
 grep -q "^AppArmorProfile=-spm-agent" /usr/lib/systemd/system/spm-agent.service
 grep -q "^disable spm-agent.timer" /usr/lib/systemd/system-preset/50-spm-agent.preset
+grep -q "^disable spm-agent-boot.timer" /usr/lib/systemd/system-preset/50-spm-agent.preset
 
 su -s /bin/sh spm -c "/usr/bin/spm-agent --dump" > /tmp/report.json
 check_report() {

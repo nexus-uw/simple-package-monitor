@@ -41,6 +41,7 @@ mkdir -p \
 install -m 0755 "$bin" "$pkg/usr/bin/spm-agent"
 install -m 0644 "$root/packaging/systemd/spm-agent.service" "$pkg/usr/lib/systemd/system/spm-agent.service"
 install -m 0644 "$root/packaging/systemd/spm-agent.timer" "$pkg/usr/lib/systemd/system/spm-agent.timer"
+install -m 0644 "$root/packaging/systemd/spm-agent-boot.timer" "$pkg/usr/lib/systemd/system/spm-agent-boot.timer"
 install -m 0644 "$root/packaging/systemd/50-spm-agent.preset" "$pkg/usr/lib/systemd/system-preset/50-spm-agent.preset"
 chmod 0750 "$pkg/etc/spm"
 install -m 0644 "$root/packaging/apparmor/spm-agent" "$pkg/etc/apparmor.d/spm-agent"
