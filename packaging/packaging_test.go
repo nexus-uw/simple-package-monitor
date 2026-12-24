@@ -141,11 +141,13 @@ func TestSystemdUnitsVerify(t *testing.T) {
 	if strings.Contains(string(out), "Permission denied") {
 		t.Skipf("systemd-analyze verify cannot run here:\n%s", out)
 	}
-	// The agent binary is not installed on a build host.
+	// The agent binary is not installed on a build host, and systemd-analyze
+	// also scans unrelated host OS units (e.g. under /usr/lib/systemd/system)
+	// that may emit deprecation warnings on CI runners.
 	const notInstalled = "Command /usr/bin/spm-agent is not executable"
 	failed := false
 	for _, line := range strings.Split(strings.TrimSpace(string(out)), "\n") {
-		if line == "" || strings.Contains(line, notInstalled) {
+		if line == "" || strings.Contains(line, notInstalled) || !strings.Contains(line, "spm-agent") {
 			continue
 		}
 		failed = true
