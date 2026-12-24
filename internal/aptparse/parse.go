@@ -14,6 +14,8 @@
 // Security follows the design doc: a candidate is a security update when any
 // of its origin suites ends in "-security" (Debian stable-security, Ubuntu
 // jammy-security, ESM pockets, and the doc's short Debian:13-security form).
+// Uninstalled new dependencies (no [installed] bracket) are not marked
+// security updates and carry hold_reason "new_dep".
 // The stored origin is apt's release string with the architecture bracket
 // removed, because arch has its own field. apt's real string looks like
 // "Debian-Security:12/stable-security", not the shortened example in the doc.
@@ -31,7 +33,7 @@ import (
 func Parse(output string) (packages []report.Package, unparsed []string) {
 	packages = []report.Package{}
 	for _, line := range strings.Split(output, "\n") {
-		line = strings.TrimSpace(strings.TrimRight(line, "\r"))
+		line = strings.TrimSpace(strings.TrimRight(line, ""))
 		if !strings.HasPrefix(line, "Inst ") {
 			continue
 		}
@@ -104,13 +106,19 @@ func parseInst(line string) (report.Package, error) {
 		}
 	}
 
+	holdReason := report.HoldNone
+	if installed == "" {
+		holdReason = report.HoldNewDep
+	}
+
 	return report.Package{
-		Name:      name,
-		Arch:      arch,
-		Installed: installed,
-		Candidate: candidate,
-		Security:  IsSecurityOrigin(origin),
-		Origin:    origin,
+		Name:       name,
+		Arch:       arch,
+		Installed:  installed,
+		Candidate:  candidate,
+		Security:   installed != "" && IsSecurityOrigin(origin),
+		HoldReason: holdReason,
+		Origin:     origin,
 	}, nil
 }
 

@@ -14,6 +14,16 @@ import (
 // SchemaVersion is the only report schema this milestone emits.
 const SchemaVersion = 1
 
+// Hold reason values for Package.HoldReason. Empty means an ordinary upgrade
+// that apt-get upgrade would install.
+const (
+	HoldNone     = ""
+	HoldNewDep   = "new_dep"
+	HoldKeptBack = "kept_back"
+	HoldManual   = "held"
+	HoldPhased   = "phased"
+)
+
 // Report is one host's package status.
 type Report struct {
 	SchemaVersion  int            `json:"schema_version"`
@@ -81,17 +91,49 @@ type Apt struct {
 	Packages       []Package  `json:"packages"`
 }
 
-// Package is one package a simulated upgrade would unpack.
+// Package is one package a simulated upgrade would unpack, or a held/phased
+// package with a newer candidate.
 // HeldBack is true when apt-get upgrade keeps the package back and only
-// apt-get dist-upgrade would change it (a new kernel image, for example).
+// apt-get dist-upgrade would change it (a new kernel image, for example), or
+// when it is manually held or phased. HoldReason gives the specific reason
+// ("new_dep", "kept_back", "held", or "phased"). Older agents omit HoldReason.
 type Package struct {
-	Name      string `json:"name"`
-	Arch      string `json:"arch"`
-	Installed string `json:"installed"`
-	Candidate string `json:"candidate"`
-	Security  bool   `json:"security"`
-	HeldBack  bool   `json:"held_back"`
-	Origin    string `json:"origin"`
+	Name       string `json:"name"`
+	Arch       string `json:"arch"`
+	Installed  string `json:"installed"`
+	Candidate  string `json:"candidate"`
+	Security   bool   `json:"security"`
+	HeldBack   bool   `json:"held_back"`
+	HoldReason string `json:"hold_reason,omitempty"`
+	Origin     string `json:"origin"`
+}
+
+// EffectiveHoldReason returns p.HoldReason, inferring new_dep when nothing is
+// installed and kept_back when held_back is set by an older agent.
+func (p Package) EffectiveHoldReason() string {
+	return EffectiveHoldReason(p.Installed, p.HeldBack, p.HoldReason)
+}
+
+// EffectiveHoldReason normalizes a package's hold reason for backward
+// compatibility with older agents that omit hold_reason.
+func EffectiveHoldReason(installed string, heldBack bool, holdReason string) string {
+	if holdReason != "" {
+		return holdReason
+	}
+	if installed == "" {
+		return HoldNewDep
+	}
+	if heldBack {
+		return HoldKeptBack
+	}
+	return HoldNone
+}
+
+// IsActionableSecurity reports whether a package represents an installed
+// security update. Newly installed dependencies (installed == "") are never
+// actionable security updates on their own.
+func (p Package) IsActionableSecurity() bool {
+	return p.Security && p.Installed != ""
 }
 
 // New returns a report with the slices set to empty arrays so JSON encodes

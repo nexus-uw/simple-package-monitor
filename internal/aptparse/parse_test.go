@@ -41,7 +41,7 @@ Inst not a valid line
 		{Name: "openssl", Arch: "amd64", Installed: "3.0.15-1~deb12u1", Candidate: "3.0.16-1~deb12u1", Security: true, Origin: "Debian-Security:12/stable-security"},
 		{Name: "curl", Arch: "amd64", Installed: "8.14.1-2", Candidate: "8.14.1-2+deb13u1", Security: false, Origin: "Debian:13/stable"},
 		{Name: "libssl3", Arch: "arm64", Installed: "3.0.2-0ubuntu1.18", Candidate: "3.0.2-0ubuntu1.19", Security: true, Origin: "Ubuntu:22.04/jammy-security"},
-		{Name: "linux-image-6.8.0-51-generic", Arch: "amd64", Installed: "", Candidate: "6.8.0-51.52", Security: false, Origin: "Ubuntu:24.04/noble-updates"},
+		{Name: "linux-image-6.8.0-51-generic", Arch: "amd64", Installed: "", Candidate: "6.8.0-51.52", Security: false, HoldReason: report.HoldNewDep, Origin: "Ubuntu:24.04/noble-updates"},
 		{Name: "foo", Arch: "all", Installed: "1.0", Candidate: "2.0", Security: true, Origin: "Debian:12/bookworm, Debian-Security:12/stable-security"},
 		{Name: "broken", Arch: "amd64", Installed: "1.0", Candidate: "2.0", Security: false, Origin: "Debian:12/stable"},
 		{Name: "openssh-server", Arch: "amd64", Installed: "1:9.2p1-2", Candidate: "1:10.0p1-7+deb13u1", Security: false, Origin: "Debian:13/stable"},

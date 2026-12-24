@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/nexus-uw/simple-package-monitor/internal/lifecycle"
+	"github.com/nexus-uw/simple-package-monitor/internal/report"
 	"github.com/nexus-uw/simple-package-monitor/internal/semver"
 	"github.com/nexus-uw/simple-package-monitor/internal/store"
 )
@@ -186,13 +187,15 @@ type HostList struct {
 
 // Package is one pending package on a host.
 type Package struct {
-	Name      string   `json:"name"`
-	Installed string   `json:"installed"`
-	Candidate string   `json:"candidate"`
-	Security  bool     `json:"security"`
-	Severity  string   `json:"severity,omitempty"`
-	KEV       bool     `json:"kev"`
-	CVEs      []string `json:"cves,omitempty"`
+	Name       string   `json:"name"`
+	Installed  string   `json:"installed"`
+	Candidate  string   `json:"candidate"`
+	Security   bool     `json:"security"`
+	HeldBack   bool     `json:"held_back"`
+	HoldReason string   `json:"hold_reason,omitempty"`
+	Severity   string   `json:"severity,omitempty"`
+	KEV        bool     `json:"kev"`
+	CVEs       []string `json:"cves,omitempty"`
 }
 
 // HostDetail is one host plus its pending packages.
@@ -334,7 +337,9 @@ func (s *Service) GetHost(ctx context.Context, host string) (HostDetail, error) 
 	var secCount, kevCount int
 	var maxSev string
 	for _, p := range v.Packages {
-		if p.Security {
+		sec := p.Security && p.Installed != ""
+		holdReason := report.EffectiveHoldReason(p.Installed, p.HeldBack, p.HoldReason)
+		if sec {
 			secCount++
 			if p.KEV {
 				kevCount++
@@ -344,13 +349,15 @@ func (s *Service) GetHost(ctx context.Context, host string) (HostDetail, error) 
 			}
 		}
 		pkgs = append(pkgs, Package{
-			Name:      p.Name,
-			Installed: p.Installed,
-			Candidate: p.Candidate,
-			Security:  p.Security,
-			Severity:  p.Severity,
-			KEV:       p.KEV,
-			CVEs:      cveIDs(p.CVEs),
+			Name:       p.Name,
+			Installed:  p.Installed,
+			Candidate:  p.Candidate,
+			Security:   sec,
+			HeldBack:   p.HeldBack,
+			HoldReason: holdReason,
+			Severity:   p.Severity,
+			KEV:        p.KEV,
+			CVEs:       cveIDs(p.CVEs),
 		})
 	}
 	unattended := ""

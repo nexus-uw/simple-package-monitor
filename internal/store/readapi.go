@@ -23,9 +23,12 @@ type PendingSecurityUpdate struct {
 	CVEs      []VulnCVE
 }
 
-// LatestRebootByHost returns the latest reboot_required flag for each active
-// host that has submitted at least one report.
-func (s *Store) LatestRebootByHost(ctx context.Context) (map[string]bool, error) {
+type reportMeta struct {
+	reboot     bool
+	errorCount int
+}
+
+func (s *Store) latestReportMetaByHost(ctx context.Context) (map[string]reportMeta, error) {
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT h.name, r.body
 		FROM hosts h
@@ -40,7 +43,7 @@ func (s *Store) LatestRebootByHost(ctx context.Context) (map[string]bool, error)
 		return nil, err
 	}
 	defer rows.Close()
-	out := map[string]bool{}
+	out := map[string]reportMeta{}
 	for rows.Next() {
 		var name, body string
 		if err := rows.Scan(&name, &body); err != nil {
@@ -50,12 +53,30 @@ func (s *Store) LatestRebootByHost(ctx context.Context) (map[string]bool, error)
 			RebootRequired struct {
 				Required bool `json:"required"`
 			} `json:"reboot_required"`
+			Errors []string `json:"errors"`
 		}
 		if json.Unmarshal([]byte(body), &doc) == nil {
-			out[name] = doc.RebootRequired.Required
+			out[name] = reportMeta{
+				reboot:     doc.RebootRequired.Required,
+				errorCount: len(doc.Errors),
+			}
 		}
 	}
 	return out, rows.Err()
+}
+
+// LatestRebootByHost returns the latest reboot_required flag for each active
+// host that has submitted at least one report.
+func (s *Store) LatestRebootByHost(ctx context.Context) (map[string]bool, error) {
+	meta, err := s.latestReportMetaByHost(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]bool, len(meta))
+	for name, m := range meta {
+		out[name] = m.reboot
+	}
+	return out, nil
 }
 
 // ResolveHostName resolves a host identifier by exact active host name first,
@@ -120,7 +141,7 @@ func (s *Store) ListPendingSecurityUpdates(ctx context.Context) ([]PendingSecuri
 		SELECT h.name, h.os_id, h.os_version_id, p.name, p.installed, p.candidate, p.first_seen
 		FROM packages p
 		JOIN hosts h ON h.id = p.host_id
-		WHERE p.security != 0 AND EXISTS (
+		WHERE p.security != 0 AND p.installed != '' AND EXISTS (
 			SELECT 1 FROM host_tokens t
 			WHERE t.host_id = h.id AND t.revoked_at IS NULL
 		)`)

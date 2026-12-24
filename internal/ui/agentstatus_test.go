@@ -81,11 +81,11 @@ func agentCell(t *testing.T, page, host string) string {
 	rest := page[i:]
 	end := strings.Index(rest, "</tr>")
 	cells := strings.Split(rest[:end], "<td>")
-	// Host, OS, Type, Last report, Pending, Security, Unattended, Agent, stale.
+	// Host, Risk, OS, Type, Last report, Pending, Security, Unattended, Agent.
 	if len(cells) < 9 {
 		t.Fatalf("row for %s has %d cells\n%s", host, len(cells), rest[:end])
 	}
-	return cells[7]
+	return cells[8]
 }
 
 var calloutRe = regexp.MustCompile("<p class=\"callout[^\"]*\">([^<]*)</p>")

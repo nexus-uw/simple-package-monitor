@@ -373,9 +373,10 @@ func (s *Store) saveReport(ctx context.Context, hostID int64, rep report.Report,
 	lives := map[string]lifeRow{}
 	for _, p := range rep.Apt.Packages {
 		sec, held := 0, 0
-		if p.Security {
+		if p.IsActionableSecurity() {
 			sec = 1
 		}
+		holdReason := p.EffectiveHoldReason()
 		if p.HeldBack {
 			held = 1
 		}
@@ -384,9 +385,9 @@ func (s *Store) saveReport(ctx context.Context, hostID int64, rep report.Report,
 			first = prev.seen
 		}
 		if _, err := tx.ExecContext(ctx, `
-			INSERT INTO packages(host_id, name, arch, installed, candidate, security, held_back, origin, first_seen)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			hostID, p.Name, p.Arch, p.Installed, p.Candidate, sec, held, p.Origin, first,
+			INSERT INTO packages(host_id, name, arch, installed, candidate, security, held_back, hold_reason, origin, first_seen)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			hostID, p.Name, p.Arch, p.Installed, p.Candidate, sec, held, holdReason, p.Origin, first,
 		); err != nil {
 			return err
 		}
@@ -449,7 +450,7 @@ func (s *Store) saveReport(ctx context.Context, hostID int64, rep report.Report,
 // Packages returns the current package snapshot for a host, ordered by name.
 func (s *Store) Packages(ctx context.Context, hostID int64) ([]report.Package, error) {
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT name, arch, installed, candidate, security, held_back, origin
+		SELECT name, arch, installed, candidate, security, held_back, hold_reason, origin
 		FROM packages WHERE host_id = ? ORDER BY name, arch`, hostID)
 	if err != nil {
 		return nil, err
@@ -459,11 +460,13 @@ func (s *Store) Packages(ctx context.Context, hostID int64) ([]report.Package, e
 	for rows.Next() {
 		var p report.Package
 		var sec, held int
-		if err := rows.Scan(&p.Name, &p.Arch, &p.Installed, &p.Candidate, &sec, &held, &p.Origin); err != nil {
+		var holdReason string
+		if err := rows.Scan(&p.Name, &p.Arch, &p.Installed, &p.Candidate, &sec, &held, &holdReason, &p.Origin); err != nil {
 			return nil, err
 		}
-		p.Security = sec != 0
+		p.Security = sec != 0 && p.Installed != ""
 		p.HeldBack = held != 0
+		p.HoldReason = report.EffectiveHoldReason(p.Installed, p.HeldBack, holdReason)
 		out = append(out, p)
 	}
 	if out == nil {

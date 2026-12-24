@@ -53,7 +53,7 @@ func (s *Store) ListPendingSecurity(ctx context.Context) ([]PendingPkg, error) {
 		SELECT DISTINCT h.os_id, h.os_version_id, h.os_version_codename, p.arch, p.name, p.installed, p.candidate
 		FROM packages p
 		JOIN hosts h ON h.id = p.host_id
-		WHERE p.security != 0 AND EXISTS (
+		WHERE p.security != 0 AND p.installed != '' AND EXISTS (
 			SELECT 1 FROM host_tokens t
 			WHERE t.host_id = h.id AND t.revoked_at IS NULL
 		)

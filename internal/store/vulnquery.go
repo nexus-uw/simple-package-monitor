@@ -3,16 +3,20 @@ package store
 import (
 	"context"
 	"time"
+
+	"github.com/nexus-uw/simple-package-monitor/internal/report"
 )
 
 // HostPkg is one pending package on the host detail page, with cached
 // vulnerability data when the package is a security update.
 type HostPkg struct {
-	Name      string
-	Arch      string
-	Installed string
-	Candidate string
-	Security  bool
+	Name       string
+	Arch       string
+	Installed  string
+	Candidate  string
+	Security   bool
+	HeldBack   bool
+	HoldReason string
 	// Severity is critical, high, medium, low, or unknown once the package
 	// has been checked. Empty means not checked, or not a security update.
 	Severity string
@@ -64,7 +68,7 @@ func (s *Store) enrichFleet(ctx context.Context, hosts []FleetHost) error {
 		SELECT h.name, h.os_id, h.os_version_id, p.name, p.installed
 		FROM packages p
 		JOIN hosts h ON h.id = p.host_id
-		WHERE p.security != 0
+		WHERE p.security != 0 AND p.installed != ''
 		  AND NOT (
 		    h.uu_known != 0 AND h.uu_installed != 0 AND h.uu_enabled != 0
 		    AND p.first_seen > ?
@@ -112,9 +116,16 @@ func (s *Store) enrichFleet(ctx context.Context, hosts []FleetHost) error {
 // vulnerability data attached to security packages.
 func (s *Store) hostPackages(ctx context.Context, id int64, osID, osVer string) ([]HostPkg, error) {
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT name, arch, installed, candidate, security
+		SELECT name, arch, installed, candidate, security, held_back, hold_reason
 		FROM packages WHERE host_id = ?
-		ORDER BY security DESC, name, arch`, id)
+		ORDER BY
+			CASE
+				WHEN installed = '' OR hold_reason = 'new_dep' THEN 2
+				WHEN held_back != 0 OR hold_reason IN ('kept_back', 'held', 'phased') THEN 1
+				ELSE 0
+			END ASC,
+			CASE WHEN security != 0 AND installed != '' THEN 0 ELSE 1 END ASC,
+			name, arch`, id)
 	if err != nil {
 		return nil, err
 	}
@@ -122,11 +133,14 @@ func (s *Store) hostPackages(ctx context.Context, id int64, osID, osVer string) 
 	out := []HostPkg{}
 	for rows.Next() {
 		var p HostPkg
-		var sec int
-		if err := rows.Scan(&p.Name, &p.Arch, &p.Installed, &p.Candidate, &sec); err != nil {
+		var sec, held int
+		var holdReason string
+		if err := rows.Scan(&p.Name, &p.Arch, &p.Installed, &p.Candidate, &sec, &held, &holdReason); err != nil {
 			return nil, err
 		}
-		p.Security = sec != 0
+		p.Security = sec != 0 && p.Installed != ""
+		p.HeldBack = held != 0
+		p.HoldReason = report.EffectiveHoldReason(p.Installed, p.HeldBack, holdReason)
 		out = append(out, p)
 	}
 	if err := rows.Err(); err != nil {

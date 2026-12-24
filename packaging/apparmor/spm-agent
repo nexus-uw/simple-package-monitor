@@ -30,9 +30,12 @@ profile spm-agent flags=(complain) {
   /usr/bin/spm-agent mr,
 
   # Child processes run by a report: apt-get -s upgrade, apt-get -s
-  # dist-upgrade, apt-config dump, and the dpkg and ischroot helpers that
+  # dist-upgrade, apt-mark showhold, apt-cache policy, apt-config dump,
+  # and the dpkg and ischroot helpers that
   # apt runs. They stay in this profile.
   /usr/bin/apt-get ix,
+  /usr/bin/apt-mark ix,
+  /usr/bin/apt-cache ix,
   /usr/bin/apt-config ix,
   /usr/bin/dpkg ix,
   /{usr/,}bin/ischroot ix,

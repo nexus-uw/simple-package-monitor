@@ -18,6 +18,7 @@ type HostView struct {
 	LastSeen     time.Time
 	Reported     bool
 	Reboot       bool
+	ErrorCount   int
 	Packages     []HostPkg
 	UUKnown      bool
 	UUInstalled  bool
@@ -79,9 +80,11 @@ func (s *Store) HostViewByName(ctx context.Context, name string) (HostView, erro
 					Pretty string `json:"pretty_name"`
 				} `json:"os"`
 			} `json:"host"`
+			Errors []string `json:"errors"`
 		}
 		if json.Unmarshal([]byte(body), &doc) == nil {
 			v.Reboot = doc.RebootRequired.Required
+			v.ErrorCount = len(doc.Errors)
 			if doc.Host.OS.Pretty != "" {
 				v.OS = doc.Host.OS.Pretty
 			}

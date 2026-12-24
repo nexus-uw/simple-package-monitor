@@ -23,23 +23,29 @@ type HostPage struct {
 	Stale              bool
 	Reported           bool
 	Reboot             bool
+	ErrorCount         int
 	Packages           []HostPkg
+	ShowPkgGroups      bool
 	Unattended         string
 	HostType           string
 	Lifecycle          LifeBadge
 	KEVBanner          string
+	RiskBanner         RiskBanner
 }
 
 // HostPkg is one pending package on the host page.
 type HostPkg struct {
-	Name      string
-	Installed string
-	Candidate string
-	Security  string
-	Severity  SevBadge
-	KEV       bool
-	KEVBadge  SevBadge
-	CVEs      CVEList
+	Name       string
+	Installed  string
+	Candidate  string
+	Security   string
+	HoldReason string
+	HoldBadge  HoldBadge
+	GroupStart string
+	Severity   SevBadge
+	KEV        bool
+	KEVBadge   SevBadge
+	CVEs       CVEList
 }
 
 // Row is one host on the fleet page.
@@ -48,7 +54,13 @@ type Row struct {
 	DisplayName  string
 	LastReport   string
 	Pending      int
+	PendingNote  string
+	HeldBack     int
+	NewDep       int
 	Security     int
+	Reboot       bool
+	ErrorCount   int
+	RiskPills    []RiskPill
 	AgentVersion string
 	AgentStatus  string
 	AgentBadge   AgentBadge
@@ -72,7 +84,12 @@ func BuildFleet(hosts []store.FleetHost, now time.Time, pol AgentPolicy, latest 
 			Name:         h.Name,
 			DisplayName:  h.Name,
 			Pending:      h.Pending,
+			HeldBack:     h.HeldBack,
+			NewDep:       h.NewDep,
+			PendingNote:  pendingNote(h.HeldBack, h.NewDep),
 			Security:     h.Security,
+			Reboot:       h.Reboot,
+			ErrorCount:   h.ErrorCount,
 			AgentVersion: h.AgentVersion,
 			Unattended:   h.Unattended,
 			OS:           OSLabel(h.OSInfo),
@@ -102,6 +119,7 @@ func BuildFleet(hosts []store.FleetHost, now time.Time, pol AgentPolicy, latest 
 			row.AgentStatus = pol.status(h.AgentVersion, latest)
 			row.AgentBadge = agentBadge(row.AgentStatus, latest)
 		}
+		row.RiskPills = hostRiskPills(row)
 		rows = append(rows, row)
 	}
 	Sort(rows)
@@ -110,7 +128,8 @@ func BuildFleet(hosts []store.FleetHost, now time.Time, pol AgentPolicy, latest 
 
 // Sort orders rows worst-first: never reported, then stale, then most
 // pending packages with known exploited CVEs (CISA KEV), then highest
-// severity, then most security updates, then most pending updates, then name.
+// severity, then most security updates, then reboot required, then collector
+// errors, then most pending updates, then name.
 func Sort(rows []Row) {
 	for i := 1; i < len(rows); i++ {
 		j := i
@@ -140,6 +159,12 @@ func worse(a, b Row) bool {
 	}
 	if a.Security != b.Security {
 		return a.Security > b.Security
+	}
+	if a.Reboot != b.Reboot {
+		return a.Reboot
+	}
+	if (a.ErrorCount > 0) != (b.ErrorCount > 0) {
+		return a.ErrorCount > 0
 	}
 	if a.Pending != b.Pending {
 		return a.Pending > b.Pending
