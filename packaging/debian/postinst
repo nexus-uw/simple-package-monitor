@@ -58,6 +58,24 @@ if [ "${1:-}" = "configure" ]; then
 			else
 				systemctl enable --now spm-agent.timer >/dev/null 2>&1 || true
 			fi
+			# Report once shortly after each boot. Enable without --now so an
+			# upgrade does not fire the boot timer; it starts on the next boot.
+			systemctl enable spm-agent-boot.timer >/dev/null 2>&1 || true
+
+			# Upload a fresh report shortly after the package is configured, so
+			# the server sees the new agent version and the finished upgrade.
+			# The delay lets apt finish configuring the rest of the transaction.
+			# A transient timer keeps this out of the dpkg run; --no-block and
+			# || true make sure a failure never fails the package install.
+			if command -v systemd-run >/dev/null 2>&1; then
+				# Drop a timer left by an earlier configure so the unit name is free.
+				systemctl stop spm-agent-postupgrade.timer >/dev/null 2>&1 || true
+				systemd-run --quiet --collect --no-block --on-active=1min \
+					--timer-property=AccuracySec=5s --unit=spm-agent-postupgrade \
+					systemctl start --no-block spm-agent.service >/dev/null 2>&1 || true
+			else
+				systemctl start --no-block spm-agent.service >/dev/null 2>&1 || true
+			fi
 		fi
 	elif [ -z "${2:-}" ]; then
 		echo "spm-agent: installed. Run 'spm-agent enroll' as root to enroll this host and enable spm-agent.timer." >&2

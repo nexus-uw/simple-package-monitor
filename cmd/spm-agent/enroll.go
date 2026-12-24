@@ -18,22 +18,36 @@ import (
 
 const timerUnit = "spm-agent.timer"
 
+// bootTimerUnit reports once shortly after each boot.
+const bootTimerUnit = "spm-agent-boot.timer"
+
 // httpClient is nil in production, which selects the system trust store.
 // Tests set it so an httptest certificate can be used.
 var httpClient func() *http.Client
 
 // enableTimer runs systemctl. Tests replace it.
 var enableTimer = func(ctx context.Context) error {
-	cmd := exec.CommandContext(ctx, "systemctl", "enable", "--now", timerUnit)
+	if err := systemctl(ctx, "enable", "--now", timerUnit); err != nil {
+		return err
+	}
+	// Enable without --now: OnBootSec= has usually passed already, and
+	// starting the boot timer now could fire it right away. It starts on
+	// the next boot through timers.target.
+	return systemctl(ctx, "enable", bootTimerUnit)
+}
+
+func systemctl(ctx context.Context, args ...string) error {
+	cmd := exec.CommandContext(ctx, "systemctl", args...)
 	cmd.Stdout = io.Discard
 	var errBuf strings.Builder
 	cmd.Stderr = &errBuf
 	if err := cmd.Run(); err != nil {
+		what := strings.Join(args, " ")
 		msg := strings.TrimSpace(errBuf.String())
 		if msg == "" {
-			return fmt.Errorf("enable %s: %w", timerUnit, err)
+			return fmt.Errorf("systemctl %s: %w", what, err)
 		}
-		return fmt.Errorf("enable %s: %s", timerUnit, msg)
+		return fmt.Errorf("systemctl %s: %s", what, msg)
 	}
 	return nil
 }

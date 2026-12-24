@@ -8,6 +8,9 @@ case "${1:-}" in
 remove|deconfigure)
 	if [ -d /run/systemd/system ] && command -v systemctl >/dev/null 2>&1; then
 		systemctl disable --now spm-agent.timer >/dev/null 2>&1 || true
+		systemctl disable --now spm-agent-boot.timer >/dev/null 2>&1 || true
+		# Cancel a report scheduled by postinst, if one is still pending.
+		systemctl stop spm-agent-postupgrade.timer spm-agent-postupgrade.service >/dev/null 2>&1 || true
 		systemctl stop spm-agent.service >/dev/null 2>&1 || true
 	fi
 	;;

@@ -1,2 +1,3 @@
-# Enroll enables the timer. Preset must not turn it on at install.
+# Enroll enables the timers. Preset must not turn them on at install.
 disable spm-agent.timer
+disable spm-agent-boot.timer

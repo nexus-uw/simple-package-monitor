@@ -1,0 +1,17 @@
+[Unit]
+Description=Package status report shortly after boot
+Documentation=https://github.com/nexus-uw/simple-package-monitor
+# The config file ships with the package, so its presence does not mean the
+# host is enrolled. enroll enables this timer, and postinst enables it again
+# on upgrade when agent.conf has a token.
+
+[Timer]
+# A separate timer, because RandomizedDelaySec= in spm-agent.timer (30min)
+# would also delay an OnBootSec= trigger added there.
+OnBootSec=2min
+RandomizedDelaySec=1min
+AccuracySec=15s
+Unit=spm-agent.service
+
+[Install]
+WantedBy=timers.target
