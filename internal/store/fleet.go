@@ -13,7 +13,17 @@ type FleetHost struct {
 	AgentVersion string
 	Pending      int
 	Security     int
-	LastSeen     time.Time
+	// NewDep counts pending packages that are not currently installed
+	// (hold_reason = "new_dep" or installed = "").
+	NewDep int
+	// HeldBack counts installed pending packages that are kept back,
+	// manually held, or phased.
+	HeldBack int
+	// Reboot is true when the host's latest report flags reboot_required.
+	Reboot bool
+	// ErrorCount is the number of collector errors in the latest report.
+	ErrorCount int
+	LastSeen   time.Time
 	// Unattended is "", "off", or "not installed".
 	Unattended string
 	// MaxSeverity is the highest known severity among pending security
@@ -41,11 +51,16 @@ func (s *Store) ListFleet(ctx context.Context) ([]FleetHost, error) {
 		SELECT h.name, h.hostname, h.agent_version, h.last_seen,
 		       (SELECT COUNT(*) FROM packages p WHERE p.host_id = h.id),
 		       (SELECT COUNT(*) FROM packages p
-		        WHERE p.host_id = h.id AND p.security != 0
+		        WHERE p.host_id = h.id AND p.security != 0 AND p.installed != ''
 		          AND NOT (
 		            h.uu_known != 0 AND h.uu_installed != 0 AND h.uu_enabled != 0
 		            AND p.first_seen > ?
 		          )),
+		       (SELECT COUNT(*) FROM packages p
+		        WHERE p.host_id = h.id AND (p.installed = '' OR p.hold_reason = 'new_dep')),
+		       (SELECT COUNT(*) FROM packages p
+		        WHERE p.host_id = h.id AND p.installed != '' AND p.hold_reason != 'new_dep'
+		          AND (p.held_back != 0 OR p.hold_reason IN ('kept_back', 'held', 'phased'))),
 		       CASE
 		         WHEN h.uu_known = 0 THEN ''
 		         WHEN h.uu_installed = 0 THEN 'not installed'
@@ -67,7 +82,8 @@ func (s *Store) ListFleet(ctx context.Context) ([]FleetHost, error) {
 	for rows.Next() {
 		var h FleetHost
 		var last sql.NullInt64
-		if err := rows.Scan(&h.Name, &h.Hostname, &h.AgentVersion, &last, &h.Pending, &h.Security, &h.Unattended,
+		if err := rows.Scan(&h.Name, &h.Hostname, &h.AgentVersion, &last, &h.Pending, &h.Security,
+			&h.NewDep, &h.HeldBack, &h.Unattended,
 			&h.OSID, &h.OSVersionID, &h.OSCodename, &h.OSPretty, &h.Environment, &h.Virtualization); err != nil {
 			return nil, err
 		}
@@ -81,6 +97,16 @@ func (s *Store) ListFleet(ctx context.Context) ([]FleetHost, error) {
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
+	}
+	meta, err := s.latestReportMetaByHost(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for i := range out {
+		if m, ok := meta[out[i].Name]; ok {
+			out[i].Reboot = m.reboot
+			out[i].ErrorCount = m.errorCount
+		}
 	}
 	if err := s.enrichFleet(ctx, out); err != nil {
 		return nil, err

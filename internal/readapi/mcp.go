@@ -103,7 +103,7 @@ func (h *Handler) newMCPServer() *mcp.Server {
 
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "get_host",
-		Description: "Return detailed status and pending packages (including CVE severity and CISA KEV flags) for a single host by name or unambiguous hostname.",
+		Description: "Return detailed status and pending packages (including hold_reason, CVE severity, and CISA KEV flags) for a single host by name or unambiguous hostname.",
 		Annotations: ro,
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in getHostInput) (*mcp.CallToolResult, HostDetail, error) {
 		out, err := h.svc.GetHost(ctx, in.Host)

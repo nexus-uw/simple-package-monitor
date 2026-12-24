@@ -14,6 +14,7 @@ import (
 
 	"github.com/nexus-uw/simple-package-monitor/internal/auth"
 	"github.com/nexus-uw/simple-package-monitor/internal/lifecycle"
+	"github.com/nexus-uw/simple-package-monitor/internal/report"
 	"github.com/nexus-uw/simple-package-monitor/internal/store"
 )
 
@@ -85,6 +86,7 @@ type page struct {
 	Code         string
 	Blurb        string
 	KEVBanner    string
+	RiskSummary  []RiskSummaryItem
 	Tokens       []TokenRow
 	NewToken     string
 	NewTokenName string
@@ -184,8 +186,9 @@ func (u *UI) home(w http.ResponseWriter, r *http.Request) {
 		CSRF:      sess.CSRF,
 		Rows:      rows,
 		Agents:    agentSummary(rows, latest),
-		Trend:     trend,
-		KEVBanner: KEVBanner(rows),
+		Trend:       trend,
+		KEVBanner:   KEVBanner(rows),
+		RiskSummary: BuildRiskSummary(rows),
 	}, "home")
 }
 
@@ -211,6 +214,7 @@ func (u *UI) host(w http.ResponseWriter, r *http.Request) {
 		AgentVersion: view.AgentVersion,
 		Reported:     view.Reported,
 		Reboot:       view.Reboot,
+		ErrorCount:   view.ErrorCount,
 		HostType:     HostTypeLabel(view.Environment, view.Virtualization),
 	}
 	if view.Hostname != "" {
@@ -240,15 +244,36 @@ func (u *UI) host(w http.ResponseWriter, r *http.Request) {
 	if view.Reported {
 		pageHost.Lifecycle = LifecycleBadge(view.OSInfo, now)
 	}
+	groups := map[string]bool{}
 	for _, p := range view.Packages {
+		holdReason := report.EffectiveHoldReason(p.Installed, p.HeldBack, p.HoldReason)
+		groups[pkgGroupLabel(holdReason)] = true
+	}
+	pageHost.ShowPkgGroups = len(groups) > 1
+	lastGroup := ""
+	for _, p := range view.Packages {
+		holdReason := report.EffectiveHoldReason(p.Installed, p.HeldBack, p.HoldReason)
 		sec := "no"
-		if p.Security {
+		actionableSec := p.Security && p.Installed != ""
+		if actionableSec {
 			sec = "yes"
 		}
 		hp := HostPkg{
-			Name: p.Name, Installed: p.Installed, Candidate: p.Candidate, Security: sec,
+			Name:       p.Name,
+			Installed:  p.Installed,
+			Candidate:  p.Candidate,
+			Security:   sec,
+			HoldReason: holdReason,
+			HoldBadge:  holdBadge(holdReason),
 		}
-		if p.Security && !p.Checked.IsZero() {
+		if pageHost.ShowPkgGroups {
+			g := pkgGroupLabel(holdReason)
+			if g != lastGroup {
+				hp.GroupStart = g
+				lastGroup = g
+			}
+		}
+		if actionableSec && !p.Checked.IsZero() {
 			hp.Severity = SeverityBadge(p.Severity)
 			hp.CVEs = CVELinks(p.CVEs)
 			if p.KEV {
@@ -258,6 +283,7 @@ func (u *UI) host(w http.ResponseWriter, r *http.Request) {
 		}
 		pageHost.Packages = append(pageHost.Packages, hp)
 	}
+	pageHost.RiskBanner = buildHostRiskBanner(pageHost)
 	trend, err := u.loadTrend(r.Context(), view.Name, now)
 	if err != nil {
 		http.Error(w, "internal error", http.StatusInternalServerError)

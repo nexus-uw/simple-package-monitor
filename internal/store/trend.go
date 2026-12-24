@@ -98,6 +98,12 @@ func writeDaily(ctx context.Context, tx *sql.Tx, hostID int64, at time.Time, rep
 		}
 		lists = int(age / time.Hour)
 	}
+	secCount := 0
+	for _, p := range rep.Apt.Packages {
+		if p.IsActionableSecurity() {
+			secCount++
+		}
+	}
 	_, err := tx.ExecContext(ctx, `
 		INSERT INTO host_daily(host_id, day, pending_count, security_count, reboot_required, stale, lists_age_hours)
 		VALUES (?, ?, ?, ?, ?, 0, ?)
@@ -107,7 +113,7 @@ func writeDaily(ctx context.Context, tx *sql.Tx, hostID int64, at time.Time, rep
 			reboot_required = excluded.reboot_required,
 			stale = 0,
 			lists_age_hours = excluded.lists_age_hours`,
-		hostID, at.Format("2006-01-02"), rep.Apt.PendingCount, rep.Apt.SecurityCount, reboot, lists)
+		hostID, at.Format("2006-01-02"), rep.Apt.PendingCount, secCount, reboot, lists)
 	return err
 }
 
@@ -254,7 +260,7 @@ func fillStaleDay(ctx context.Context, tx *sql.Tx, hostID int64, day string) err
 		Scan(&pending, &security, &reboot, &lists)
 	if errors.Is(err, sql.ErrNoRows) {
 		err = tx.QueryRowContext(ctx, `
-			SELECT COUNT(*), COALESCE(SUM(security), 0) FROM packages WHERE host_id = ?`, hostID).
+			SELECT COUNT(*), COALESCE(SUM(CASE WHEN security != 0 AND installed != '' THEN 1 ELSE 0 END), 0) FROM packages WHERE host_id = ?`, hostID).
 			Scan(&pending, &security)
 		reboot = 0
 		lists = sql.NullInt64{}

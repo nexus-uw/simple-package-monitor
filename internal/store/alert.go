@@ -64,7 +64,7 @@ func packageSeen(ctx context.Context, tx *sql.Tx, hostID int64) (map[string]seen
 // Pending returns the host's current packages, including first_seen.
 func (s *Store) Pending(ctx context.Context, hostID int64) ([]Pending, error) {
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT name, arch, candidate, security, first_seen
+		SELECT name, arch, installed, candidate, security, first_seen
 		FROM packages WHERE host_id = ? ORDER BY name, arch`, hostID)
 	if err != nil {
 		return nil, err
@@ -73,11 +73,12 @@ func (s *Store) Pending(ctx context.Context, hostID int64) ([]Pending, error) {
 	var out []Pending
 	for rows.Next() {
 		var p Pending
+		var installed string
 		var sec, seen int
-		if err := rows.Scan(&p.Name, &p.Arch, &p.Candidate, &sec, &seen); err != nil {
+		if err := rows.Scan(&p.Name, &p.Arch, &installed, &p.Candidate, &sec, &seen); err != nil {
 			return nil, err
 		}
-		p.Security = sec != 0
+		p.Security = sec != 0 && installed != ""
 		if seen > 0 {
 			p.FirstSeen = time.UnixMilli(int64(seen)).UTC()
 		}
@@ -126,7 +127,7 @@ func (s *Store) AlertHosts(ctx context.Context, now time.Time) ([]AlertHost, err
 		SELECT p.host_id, p.first_seen
 		FROM packages p
 		JOIN hosts h ON h.id = p.host_id
-		WHERE p.security != 0 AND p.first_seen > 0
+		WHERE p.security != 0 AND p.installed != '' AND p.first_seen > 0
 		  AND NOT (
 		    h.uu_known != 0 AND h.uu_installed != 0 AND h.uu_enabled != 0
 		    AND p.first_seen > ?

@@ -2,7 +2,9 @@
 //
 // Every check is read-only and runs as the calling user. The only processes
 // the collector starts are `apt-get -s upgrade`, `apt-get -s dist-upgrade`,
-// `apt-config dump`, and `systemd-detect-virt` for host environment detection. It does not refresh package lists, take locks it
+// `apt-mark showhold` (falling back to `dpkg --get-selections`),
+// `apt-cache policy`, `apt-config dump`, and `systemd-detect-virt` for host
+// environment detection. It does not refresh package lists, take locks it
 // needs privileges for, or open a network connection. The HTTPS push lives
 // outside this package.
 package collect
@@ -43,6 +45,13 @@ type Options struct {
 	// real command, which tests must not leave unset.
 	AptUpgrade     func(ctx context.Context) (string, error)
 	AptDistUpgrade func(ctx context.Context) (string, error)
+	// AptHold overrides `apt-mark showhold` (and dpkg --get-selections
+	// fallback). Nil runs the real command only when no simulation hooks or
+	// fixture Root are set.
+	AptHold func(ctx context.Context) ([]string, error)
+	// AptPolicy overrides `apt-cache policy <names...>`. Nil runs the real
+	// command only when no simulation hooks or fixture Root are set.
+	AptPolicy func(ctx context.Context, names []string) (string, error)
 	// AptConfig overrides `apt-config dump`. Nil runs the real command.
 	AptConfig func(ctx context.Context) (string, error)
 	// DetectVirt overrides systemd-detect-virt. arg is "--container", "--vm",
@@ -63,6 +72,7 @@ func Collect(ctx context.Context, opt Options) report.Report {
 	if opt.Hostname == nil {
 		opt.Hostname = os.Hostname
 	}
+	liveApt := opt.AptUpgrade == nil && opt.AptDistUpgrade == nil && (opt.Root == "" || opt.Root == "/")
 	if opt.AptUpgrade == nil {
 		opt.AptUpgrade = func(ctx context.Context) (string, error) {
 			return runAptSim(ctx, "upgrade")
@@ -72,6 +82,12 @@ func Collect(ctx context.Context, opt Options) report.Report {
 		opt.AptDistUpgrade = func(ctx context.Context) (string, error) {
 			return runAptSim(ctx, "dist-upgrade")
 		}
+	}
+	if opt.AptHold == nil && liveApt {
+		opt.AptHold = runAptHold
+	}
+	if opt.AptPolicy == nil && liveApt {
+		opt.AptPolicy = runAptPolicy
 	}
 	if opt.AptConfig == nil {
 		opt.AptConfig = runAptConfig
@@ -180,10 +196,20 @@ func Collect(ctx context.Context, opt Options) report.Report {
 	}
 	upPkgs, upBad := aptparse.Parse(upOut)
 	distPkgs, distBad := aptparse.Parse(distOut)
+	keptBack, phased := aptparse.ParseHeldSections(upOut)
+	var held []string
+	if opt.AptHold != nil {
+		var holdErr error
+		held, holdErr = opt.AptHold(ctx)
+		if holdErr != nil {
+			addErr(&r, "apt holds: %s", holdErr.Error())
+		}
+	}
 	// A failed upgrade with no Inst lines must not mark every dist-upgrade
 	// package held back; that would hide ordinary pending updates.
+	upFailed := upErr != nil && len(upPkgs) == 0
 	var merged []report.Package
-	if upErr != nil && len(upPkgs) == 0 {
+	if upFailed {
 		merged = distPkgs
 	} else {
 		merged = mergeSimulations(upPkgs, distPkgs)
@@ -191,11 +217,21 @@ func Collect(ctx context.Context, opt Options) report.Report {
 	if merged == nil {
 		merged = []report.Package{}
 	}
+	missing := annotateHeld(merged, held, phased, keptBack, upFailed)
+	if len(missing) > 0 && opt.AptPolicy != nil {
+		policyOut, policyErr := opt.AptPolicy(ctx, missing)
+		if policyErr != nil {
+			addErr(&r, "apt-cache policy: %s", policyErr.Error())
+		} else {
+			entries := aptparse.ParseAptCachePolicy(policyOut)
+			merged = appendPolicyPackages(merged, entries, held, phased, keptBack)
+		}
+	}
 	r.Apt.Packages = merged
 	r.Apt.PendingCount = len(merged)
 	sec := 0
 	for _, p := range merged {
-		if p.Security {
+		if p.IsActionableSecurity() {
 			sec++
 		}
 	}

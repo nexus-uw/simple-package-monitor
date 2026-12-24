@@ -5,7 +5,7 @@
 <title>SPM: {{.Title}}</title>
 <style>
 html { color-scheme: light dark; }
-body { font-family: sans-serif; max-width: 48rem; margin: 2rem auto; background: #fff; color: #1c1c1c; }
+body { font-family: sans-serif; max-width: 62rem; margin: 2rem auto; padding: 0 1rem; background: #fff; color: #1c1c1c; }
 a { color: #0b3d91; }
 label { display: block; margin-top: 0.75rem; }
 button { margin-top: 1rem; background: #f3f3f3; color: #1c1c1c; border: 1px solid #888; }
@@ -59,6 +59,35 @@ code { font-family: monospace; }
 .agent.bad { background: #f8d7d7; color: #6b1212; }
 .callout { padding: 0.4rem 0.6rem; border-left: 4px solid #b8860b; background: #fbeecb; color: #6b4a00; }
 .callout.bad { border-left-color: #a33; background: #f8d7d7; color: #6b1212; }
+.table-wrap { overflow-x: auto; }
+.risk-summary { list-style: none; padding: 0; margin: 0.75rem 0; display: flex; flex-wrap: wrap; gap: 0.45rem; }
+.risk-chip { font-size: 0.85em; padding: 0.15rem 0.5rem; border-radius: 999px; background: #eee; color: #1c1c1c; white-space: nowrap; }
+.risk-chip strong { font-variant-numeric: tabular-nums; }
+.risk-chip.kev, .risk-chip.critical { background: #6b1212; color: #fff; }
+.risk-chip.high { background: #f8d7d7; color: #6b1212; }
+.risk-chip.warn { background: #fbeecb; color: #6b4a00; }
+.risk-chip.ok { background: #dcf3e1; color: #14532d; }
+.risk-chip.muted { background: #eee; color: #444; }
+.risk { display: inline-block; font-size: 0.82em; padding: 0.05rem 0.4rem; border-radius: 3px; white-space: nowrap; background: #eee; color: #1c1c1c; margin: 0.05rem 0.15rem 0.05rem 0; }
+.risk.kev, .risk.critical { background: #6b1212; color: #fff; font-weight: 600; }
+.risk.high { background: #f8d7d7; color: #6b1212; }
+.risk.medium, .risk.warn { background: #fbeecb; color: #6b4a00; }
+.risk.low { background: #e3ecfa; color: #1e3a6e; }
+.risk.ok { background: #dcf3e1; color: #14532d; }
+.risk.muted { background: #eee; color: #444; }
+.pending-note { display: block; font-size: 0.78em; color: #555; white-space: nowrap; }
+.risk-banner { padding: 0.5rem 0.75rem; border-radius: 4px; border-left: 4px solid #888; background: #f4f4f4; color: #1c1c1c; margin: 0.75rem 0 1rem; }
+.risk-banner.ok { border-left-color: #1f6b3a; background: #dcf3e1; color: #14532d; }
+.risk-banner.warn { border-left-color: #b8860b; background: #fbeecb; color: #6b4a00; }
+.risk-banner.bad { border-left-color: #a33; background: #f8d7d7; color: #6b1212; }
+.risk-banner.muted { border-left-color: #888; background: #f0f0f0; color: #444; }
+.hold { font-size: 0.82em; padding: 0.05rem 0.35rem; border-radius: 3px; white-space: nowrap; background: #eee; color: #444; }
+.hold.new-dep { background: #e8eef5; color: #2c435a; }
+.hold.kept-back { background: #fbeecb; color: #6b4a00; }
+.hold.held { background: #eee4f5; color: #4b2c66; }
+.hold.phased { background: #e3ecfa; color: #1e3a6e; }
+tr.pkg-group td { background: #f6f6f6; font-weight: 600; font-size: 0.85em; color: #444; padding-top: 0.55rem; padding-bottom: 0.3rem; }
+.muted-text { color: #666; }
 @media (prefers-color-scheme: dark) {
   body { background: #141414; color: #eee; }
   a { color: #9dc1ff; }
@@ -88,6 +117,32 @@ code { font-family: monospace; }
   .agent.bad { background: #4a2424; color: #ffd0d0; }
   .callout { border-left-color: #d4a72c; background: #4a3a12; color: #ffe1a3; }
   .callout.bad { border-left-color: #c88; background: #4a2424; color: #ffd0d0; }
+  .risk-chip { background: #333; color: #eee; }
+  .risk-chip.kev, .risk-chip.critical { background: #b42318; color: #fff; }
+  .risk-chip.high { background: #4a2424; color: #ffd0d0; }
+  .risk-chip.warn { background: #4a3a12; color: #ffe1a3; }
+  .risk-chip.ok { background: #1f3d27; color: #b9f0c6; }
+  .risk-chip.muted { background: #2c2c2c; color: #c7c7c7; }
+  .risk { background: #333; color: #eee; }
+  .risk.kev, .risk.critical { background: #b42318; color: #fff; }
+  .risk.high { background: #4a2424; color: #ffd0d0; }
+  .risk.medium, .risk.warn { background: #4a3a12; color: #ffe1a3; }
+  .risk.low { background: #1f2f4a; color: #c3d7ff; }
+  .risk.ok { background: #1f3d27; color: #b9f0c6; }
+  .risk.muted { background: #2c2c2c; color: #c7c7c7; }
+  .pending-note { color: #b0b0b0; }
+  .risk-banner { background: #222; color: #eee; border-left-color: #777; }
+  .risk-banner.ok { border-left-color: #4ea86d; background: #1f3d27; color: #b9f0c6; }
+  .risk-banner.warn { border-left-color: #d4a72c; background: #4a3a12; color: #ffe1a3; }
+  .risk-banner.bad { border-left-color: #c88; background: #4a2424; color: #ffd0d0; }
+  .risk-banner.muted { border-left-color: #777; background: #262626; color: #c7c7c7; }
+  .hold { background: #333; color: #ddd; }
+  .hold.new-dep { background: #243445; color: #c2d6eb; }
+  .hold.kept-back { background: #4a3a12; color: #ffe1a3; }
+  .hold.held { background: #3a264a; color: #e2c8f7; }
+  .hold.phased { background: #1f2f4a; color: #c3d7ff; }
+  tr.pkg-group td { background: #222; color: #c7c7c7; }
+  .muted-text { color: #a0a0a0; }
 }
 </style>
 </head>
@@ -119,24 +174,31 @@ code { font-family: monospace; }
 {{if .KEVBanner}}<p class="banner kev" role="alert">{{.KEVBanner}}</p>{{end}}
 {{template "trend" .}}
 {{if .Agents.Text}}<p class="callout {{.Agents.Class}}">{{.Agents.Text}}</p>{{end}}
+{{if .RiskSummary}}
+<ul class="risk-summary" aria-label="Fleet risk summary">
+{{range .RiskSummary}}<li class="risk-chip {{.Class}}"><strong>{{.Count}}</strong> {{.Label}}</li>{{end}}
+</ul>
+{{end}}
+<div class="table-wrap">
 <table>
-<tr><th>Host</th><th>OS</th><th>Type</th><th>Last report</th><th>Pending</th><th>Security</th><th>Unattended</th><th>Agent</th><th></th></tr>
+<tr><th>Host</th><th>Risk</th><th>OS</th><th>Type</th><th>Last report</th><th>Pending</th><th>Security</th><th>Unattended</th><th>Agent</th></tr>
 {{range .Rows}}
 <tr>
 <td><a href="/hosts/{{.Name}}">{{.DisplayName}}</a></td>
+<td>{{range .RiskPills}}<span class="risk {{.Class}}" title="{{.Title}}">{{.Label}}</span>{{end}}</td>
 <td>{{.OS}}{{if .Lifecycle.Label}} <span class="badge life {{.Lifecycle.Class}}" title="{{.Lifecycle.Title}}">{{.Lifecycle.Label}}</span>{{end}}</td>
 <td>{{.HostType}}</td>
 <td>{{.LastReport}}</td>
-<td>{{.Pending}}</td>
+<td>{{.Pending}}{{if .PendingNote}}<span class="pending-note">{{.PendingNote}}</span>{{end}}</td>
 <td>{{.Security}}{{if .Severity.Label}} <span class="sev {{.Severity.Class}}" title="{{.Severity.Title}}">{{.Severity.Label}}</span>{{end}}{{if .KEVBadge.Label}} <span class="sev kev" title="{{.KEVBadge.Title}}">{{.KEVBadge.Label}}</span>{{end}}</td>
 <td>{{.Unattended}}</td>
 <td>{{.AgentVersion}}{{if .AgentStatus}} <span class="badge agent {{.AgentBadge.Class}}" title="{{.AgentBadge.Title}}">{{.AgentStatus}}</span>{{end}}</td>
-<td>{{if .Stale}}stale{{end}}</td>
 </tr>
 {{else}}
 <tr><td colspan="9">No hosts yet.</td></tr>
 {{end}}
 </table>
+</div>
 <form method="post" action="/logout">
 <input type="hidden" name="csrf" value="{{.CSRF}}">
 <button type="submit">Log out</button>
@@ -157,18 +219,23 @@ code { font-family: monospace; }
 <p>Agent {{.Host.AgentVersion}}{{if .Host.AgentStatus}} <span class="badge agent {{.Host.AgentBadge.Class}}" title="{{.Host.AgentBadge.Title}}">{{.Host.AgentStatus}}</span>{{if .Host.LatestAgentVersion}} (latest {{.Host.LatestAgentVersion}}){{end}}. Upgrade with <code>sudo apt update &amp;&amp; sudo apt install spm-agent</code>.{{end}}</p>
 <p>Last report {{.Host.LastReport}}{{if .Host.Stale}} stale{{end}}</p>
 <p>Reboot {{if .Host.Reboot}}yes{{else}}no{{end}}</p>
+<p class="risk-banner {{.Host.RiskBanner.Class}}" role="status"><strong>{{.Host.RiskBanner.Label}}</strong> — {{.Host.RiskBanner.Detail}}</p>
+<div class="table-wrap">
 <table>
-<tr><th>Package</th><th>Version</th><th>Security</th></tr>
+<tr><th>Package</th><th>Version</th><th>Status</th><th>Security</th></tr>
 {{range .Host.Packages}}
+{{if .GroupStart}}<tr class="pkg-group"><td colspan="4">{{.GroupStart}}</td></tr>{{end}}
 <tr>
 <td>{{.Name}}</td>
-<td>{{.Installed}} -&gt; {{.Candidate}}</td>
-<td>{{.Security}}{{if .Severity.Label}} <span class="sev {{.Severity.Class}}" title="{{.Severity.Title}}">{{.Severity.Label}}</span>{{end}}{{if .KEV}} <span class="sev kev" title="{{.KEVBadge.Title}}">KEV</span>{{end}}{{if .CVEs.Links}} <span class="cves">{{range $i, $c := .CVEs.Links}}{{if $i}}, {{end}}{{if $c.URL}}<a href="{{$c.URL}}" rel="noopener noreferrer"{{if $c.KEV}} class="kev-cve" title="CISA KEV"{{end}}>{{$c.Label}}</a>{{else}}{{$c.Label}}{{end}}{{end}}{{if .CVEs.More}}, {{.CVEs.MoreText}}{{end}}</span>{{end}}</td>
+<td>{{if .Installed}}{{.Installed}}{{else}}<span class="muted-text">(new)</span>{{end}} -&gt; {{.Candidate}}</td>
+<td>{{if .HoldBadge.Label}}<span class="hold {{.HoldBadge.Class}}" title="{{.HoldBadge.Title}}">{{.HoldBadge.Label}}</span>{{end}}</td>
+<td>{{if eq .HoldReason "new_dep"}}<span class="muted-text" title="Uninstalled new dependency; not counted as a security update">no</span>{{else}}{{.Security}}{{if .Severity.Label}} <span class="sev {{.Severity.Class}}" title="{{.Severity.Title}}">{{.Severity.Label}}</span>{{end}}{{if .KEV}} <span class="sev kev" title="{{.KEVBadge.Title}}">KEV</span>{{end}}{{if .CVEs.Links}} <span class="cves">{{range $i, $c := .CVEs.Links}}{{if $i}}, {{end}}{{if $c.URL}}<a href="{{$c.URL}}" rel="noopener noreferrer"{{if $c.KEV}} class="kev-cve" title="CISA KEV"{{end}}>{{$c.Label}}</a>{{else}}{{$c.Label}}{{end}}{{end}}{{if .CVEs.More}}, {{.CVEs.MoreText}}{{end}}</span>{{end}}{{end}}</td>
 </tr>
 {{else}}
-<tr><td colspan="3">No pending packages.</td></tr>
+<tr><td colspan="4">No pending packages.</td></tr>
 {{end}}
 </table>
+</div>
 {{end}}
 <form method="post" action="/hosts/{{.Host.Name}}/revoke">
 <input type="hidden" name="csrf" value="{{.CSRF}}">

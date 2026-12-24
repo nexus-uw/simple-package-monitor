@@ -57,6 +57,9 @@ func TestHostInfoRoundTripAndMigration(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	if _, err := st.db.Exec("ALTER TABLE packages DROP COLUMN hold_reason"); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := st.db.Exec("DELETE FROM schema_migrations WHERE version >= ?", 9); err != nil {
 		t.Fatal(err)
 	}
