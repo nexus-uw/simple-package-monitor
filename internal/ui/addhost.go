@@ -10,7 +10,13 @@ import (
 const installBlurb = `sudo install -d -m 0755 /etc/apt/keyrings
 curl -fsSL https://raw.githubusercontent.com/nexus-uw/simple-package-monitor/apt-repo/spm-archive.gpg | sudo tee /etc/apt/keyrings/spm-archive.gpg >/dev/null
 sudo chmod 0644 /etc/apt/keyrings/spm-archive.gpg
-echo 'deb [signed-by=/etc/apt/keyrings/spm-archive.gpg] https://raw.githubusercontent.com/nexus-uw/simple-package-monitor/apt-repo master main' | sudo tee /etc/apt/sources.list.d/spm.list
+sudo tee /etc/apt/sources.list.d/spm.sources >/dev/null <<'EOF'
+Types: deb
+URIs: https://raw.githubusercontent.com/nexus-uw/simple-package-monitor/apt-repo
+Suites: master
+Components: main
+Signed-By: /etc/apt/keyrings/spm-archive.gpg
+EOF
 sudo apt update
 sudo apt install spm-agent
 sudo spm-agent enroll --server %s --code %s

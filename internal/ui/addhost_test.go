@@ -135,7 +135,12 @@ func TestAddHostGeneratesCode(t *testing.T) {
 		"works once and expires in 24 hours",
 		"sudo install -d -m 0755 /etc/apt/keyrings",
 		"https://raw.githubusercontent.com/nexus-uw/simple-package-monitor/apt-repo/spm-archive.gpg",
-		"deb [signed-by=/etc/apt/keyrings/spm-archive.gpg] https://raw.githubusercontent.com/nexus-uw/simple-package-monitor/apt-repo master main",
+		`Types: deb
+URIs: https://raw.githubusercontent.com/nexus-uw/simple-package-monitor/apt-repo
+Suites: master
+Components: main
+Signed-By: /etc/apt/keyrings/spm-archive.gpg`,
+		"/etc/apt/sources.list.d/spm.sources",
 		"sudo apt update",
 		"sudo apt install spm-agent",
 		"sudo spm-agent enroll --server https://" + mustHost(t, ts.URL) + " --code " + code,
