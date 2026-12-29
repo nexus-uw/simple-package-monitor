@@ -20,4 +20,6 @@ In the GitHub repository settings, add an Actions secret named `SPM_APT_SIGNING_
 
 The agent host then uses the commands in the README. The base URL is `https://raw.githubusercontent.com/nexus-uw/simple-package-monitor/apt-repo`. To serve that same tree from GitHub Pages instead, point Pages at the `apt-repo` branch yourself. The workflow will not do that.
 
-The public key in the published tree is `spm-archive.gpg`. Hosts install it with `signed-by=/etc/apt/keyrings/spm-archive.gpg`.
+The public key in the published tree is `spm-archive.gpg`. Hosts install it with `Signed-By: /etc/apt/keyrings/spm-archive.gpg` in `/etc/apt/sources.list.d/spm.sources`.
+
+A distro release upgrade (e.g. `do-release-upgrade`) disables third-party apt sources; to re-enable this one, rewrite the `spm.sources` file as shown in the [README](../README.md#install-and-enroll), remove any old `/etc/apt/sources.list.d/spm.list`, and run `sudo apt update && sudo apt install --only-upgrade spm-agent` (hosts still using `spm.list` should switch to `spm.sources` the same way).

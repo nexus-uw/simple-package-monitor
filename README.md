@@ -59,11 +59,19 @@ Or better yet install it using the apt repo
 sudo install -d -m 0755 /etc/apt/keyrings
 curl -fsSL https://raw.githubusercontent.com/nexus-uw/simple-package-monitor/apt-repo/spm-archive.gpg | sudo tee /etc/apt/keyrings/spm-archive.gpg >/dev/null
 sudo chmod 0644 /etc/apt/keyrings/spm-archive.gpg
-echo 'deb [signed-by=/etc/apt/keyrings/spm-archive.gpg] https://raw.githubusercontent.com/nexus-uw/simple-package-monitor/apt-repo master main' | sudo tee /etc/apt/sources.list.d/spm.list
+sudo tee /etc/apt/sources.list.d/spm.sources >/dev/null <<'EOF'
+Types: deb
+URIs: https://raw.githubusercontent.com/nexus-uw/simple-package-monitor/apt-repo
+Suites: master
+Components: main
+Signed-By: /etc/apt/keyrings/spm-archive.gpg
+EOF
 sudo apt update
 sudo apt install spm-agent
 sudo spm-agent enroll --server https://spm.example --code CODE
 ```
+
+A distro release upgrade (e.g. `do-release-upgrade`) disables third-party apt sources; to re-enable this one, rewrite the `spm.sources` file above, remove any old `/etc/apt/sources.list.d/spm.list`, and run `sudo apt update && sudo apt install --only-upgrade spm-agent` (hosts still using `spm.list` should switch to `spm.sources` the same way).
 
 `enroll` refuses an `http://` URL, checks the server certificate with the system trust store, and writes `/etc/spm/agent.conf` as `root:spm` mode 0640 so the `spm` user can read it but not change it. It fails if the `spm` group is missing. It does not print the host token. It then enables and starts `spm-agent.timer`, which runs `spm-agent run` as the unprivileged user `spm` every 6 hours (plus up to 30 minutes of random delay), and enables `spm-agent-boot.timer`, which runs it once 2 to 3 minutes after each boot. `--no-systemd` skips the timers, for a test or a container. When the package is configured on an enrolled host, for example by an upgrade, `postinst` enables `spm-agent-boot.timer` and schedules one report about a minute later with a transient `systemd-run` timer, so the server sees the new agent version soon after. The package creates the `spm` user and group and `/etc/spm` as `root:spm` mode 0750. The rolling package version is `0.1.0~git<count>.<sha>`, which apt treats as an upgrade of an older master build and as older than `0.1.0`. Set `SPM_LATEST_AGENT_VERSION=0.1.0` to mark every rolling agent outdated, or set it to a specific `0.1.0~git<count>.<sha>` to require that commit count. `SPM_MIN_AGENT_VERSION` uses the same comparison.
 
