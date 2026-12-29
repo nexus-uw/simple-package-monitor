@@ -1,17 +1,17 @@
 Package: spm-agent
 Architecture: arm64
-Version: 0.1.0~git42.3bb9ae3b72dc
+Version: 0.1.0~git43.b5e82d08ecbc
 Priority: optional
 Section: admin
 Maintainer: Simon Ramsay <nexus-uw@users.noreply.github.com>
 Installed-Size: 6624
 Depends: adduser, apt, systemd
-Filename: pool/main/arm64/spm-agent_0.1.0~git42.3bb9ae3b72dc_arm64.deb
-Size: 2323838
-MD5sum: 3b8337e6ea6d1d6876f2a4ba4210a242
-SHA1: cd84cf435c988bccf542482aa39badddde612b94
-SHA256: 76d15e34f96e65cfb4034bb438eddd0139546c3efa157223f69e4de5176dcc30
-SHA512: 72e5af9acd3f875507cf62a7012c60641c0bf9dcd3642ed02939c9348efefd4729f82f2edb088b6d50e3938db93af33ad24739492e2990c7868b1b457df64e15
+Filename: pool/main/arm64/spm-agent_0.1.0~git43.b5e82d08ecbc_arm64.deb
+Size: 2324058
+MD5sum: f00b0b6618c1b546067e2f04897359cd
+SHA1: 2b0b5dbaf44824aeee9850a18132285bca383ec6
+SHA256: a6a6069a6732d3d1913748b4c0562b3b4ca91bdf5c13def7a3987ae8f8356c9d
+SHA512: 75c4e07dbec4615a308d519e7fc87cb30ce12f9c117d6b303ed1454a01b47d30def0abaf28e21a007c129cc81ccaf3081a8c86b85f8c1cb936ff205b3d86f006
 Homepage: https://github.com/nexus-uw/simple-package-monitor
 Description: read-only Debian/Ubuntu package status agent
  Reports pending package updates to a self-hosted spm server.
