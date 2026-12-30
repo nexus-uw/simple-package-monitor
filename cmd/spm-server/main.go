@@ -78,7 +78,7 @@ func usage(w io.Writer) {
 	fmt.Fprintf(w, "       spm-server enroll-code\n")
 	fmt.Fprintf(w, "       spm-server user add <name>\n")
 	fmt.Fprintf(w, "       spm-server user reset-password <name>\n")
-	fmt.Fprintf(w, "       spm-server token add --name <name> [--scope read]\n")
+	fmt.Fprintf(w, "       spm-server token add --name <name> [--scope read|enroll]\n")
 	fmt.Fprintf(w, "       spm-server token list\n")
 	fmt.Fprintf(w, "       spm-server token revoke <name-or-id>\n")
 	fmt.Fprintf(w, "       spm-server ntfy-test\n\n")

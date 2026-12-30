@@ -13,11 +13,20 @@ import (
 )
 
 const (
-	// APITokenScopeRead is the only supported API token scope.
+	// APITokenScopeRead grants the read-only JSON API and /mcp.
 	APITokenScopeRead = "read"
+	// APITokenScopeEnroll grants only POST /api/v1/enroll-keys.
+	APITokenScopeEnroll = "enroll"
 	// APITokenPrefix identifies read-only API tokens.
 	APITokenPrefix = "spm_ro_"
+	// APITokenEnrollPrefix identifies enrollment-key API tokens.
+	APITokenEnrollPrefix = "spm_enroll_"
 )
+
+// ValidAPITokenScope reports whether scope is a supported API token scope.
+func ValidAPITokenScope(scope string) bool {
+	return scope == APITokenScopeRead || scope == APITokenScopeEnroll
+}
 
 var (
 	// ErrBadScope means an API token scope is unsupported or does not match.
@@ -51,7 +60,7 @@ type APIAuditEntry struct {
 
 // CreateAPIToken mints a high-entropy API token, stores only its SHA-256 hex
 // hash, and returns the plaintext token once alongside its metadata.
-// Only scope "read" is currently supported.
+// Supported scopes are "read" and "enroll".
 func (s *Store) CreateAPIToken(ctx context.Context, name, scope string) (string, APIToken, error) {
 	name = strings.TrimSpace(name)
 	if !ValidName(name) {
@@ -61,14 +70,18 @@ func (s *Store) CreateAPIToken(ctx context.Context, name, scope string) (string,
 	if scope == "" {
 		scope = APITokenScopeRead
 	}
-	if scope != APITokenScopeRead {
+	if !ValidAPITokenScope(scope) {
 		return "", APIToken{}, ErrBadScope
+	}
+	prefix := APITokenPrefix
+	if scope == APITokenScopeEnroll {
+		prefix = APITokenEnrollPrefix
 	}
 	buf := make([]byte, 32)
 	if _, err := rand.Read(buf); err != nil {
 		return "", APIToken{}, err
 	}
-	plain := APITokenPrefix + base64.RawURLEncoding.EncodeToString(buf)
+	plain := prefix + base64.RawURLEncoding.EncodeToString(buf)
 	hash := hashSecret(plain)
 	now := time.Now().UTC()
 	res, err := s.db.ExecContext(ctx, `

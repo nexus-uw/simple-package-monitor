@@ -44,11 +44,12 @@ func NewWithOptions(st *store.Store, pol Policy, log io.Writer, publicHost strin
 	if log == nil {
 		log = io.Discard
 	}
-	s := &srv{st: st, pol: pol, log: log}
+	s := &srv{st: st, pol: pol, log: log, enrollLimiter: readapi.NewLimiter(0, 0)}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", s.healthz)
 	mux.HandleFunc("POST "+api.V1+"report", s.report)
 	mux.HandleFunc("POST "+api.V1+"enroll", s.enroll)
+	mux.HandleFunc("POST "+api.V1+"enroll-keys", s.enrollKey)
 	statusFn := func(version string) string {
 		label, err := Status(version, pol)
 		if err != nil {
@@ -80,6 +81,9 @@ type srv struct {
 	st  *store.Store
 	pol Policy
 	log io.Writer
+	// enrollLimiter rate-limits enrollment-key minting per API token, with
+	// the same limits as the read API.
+	enrollLimiter *readapi.Limiter
 }
 
 func (s *srv) healthz(w http.ResponseWriter, r *http.Request) {

@@ -186,4 +186,7 @@ CREATE INDEX IF NOT EXISTS api_audit_log_occurred ON api_audit_log(occurred_at);
 ALTER TABLE packages ADD COLUMN hold_reason TEXT NOT NULL DEFAULT '';
 UPDATE packages SET hold_reason = 'new_dep' WHERE installed = '' AND hold_reason = '';
 `,
+	`
+ALTER TABLE enroll_codes ADD COLUMN bound_name TEXT NOT NULL DEFAULT '';
+`,
 }

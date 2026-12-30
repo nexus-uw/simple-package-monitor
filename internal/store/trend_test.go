@@ -245,6 +245,9 @@ func TestTrendMigrationKeepsExistingRows(t *testing.T) {
 	if _, err := st.db.Exec(`ALTER TABLE packages DROP COLUMN hold_reason`); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := st.db.Exec(`ALTER TABLE enroll_codes DROP COLUMN bound_name`); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := st.db.Exec(`DELETE FROM schema_migrations WHERE version >= ?`, 8); err != nil {
 		t.Fatal(err)
 	}

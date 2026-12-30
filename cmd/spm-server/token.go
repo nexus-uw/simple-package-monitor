@@ -43,12 +43,12 @@ func tokenAdd(args []string, getenv func(string) string, stdout, stderr io.Write
 	fs := flag.NewFlagSet("token add", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	name := fs.String("name", "", "token name")
-	scope := fs.String("scope", store.APITokenScopeRead, "token scope (read)")
+	scope := fs.String("scope", store.APITokenScopeRead, "token scope (read or enroll)")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
 	if fs.NArg() != 0 || strings.TrimSpace(*name) == "" {
-		fmt.Fprintf(stderr, "Usage: spm-server token add --name <name> [--scope read]\n")
+		fmt.Fprintf(stderr, "Usage: spm-server token add --name <name> [--scope read|enroll]\n")
 		return 2
 	}
 	st, code := openCLIStore(getenv, stderr)
@@ -62,7 +62,7 @@ func tokenAdd(args []string, getenv func(string) string, stdout, stderr io.Write
 		case errors.Is(err, store.ErrBadName):
 			fmt.Fprintf(stderr, "spm-server: invalid token name %q\n", *name)
 		case errors.Is(err, store.ErrBadScope):
-			fmt.Fprintf(stderr, "spm-server: unsupported token scope %q (only \"read\" is supported)\n", *scope)
+			fmt.Fprintf(stderr, "spm-server: unsupported token scope %q (supported: \"read\", \"enroll\")\n", *scope)
 		case errors.Is(err, store.ErrTokenExists):
 			fmt.Fprintf(stderr, "spm-server: token %q already exists\n", *name)
 		default:

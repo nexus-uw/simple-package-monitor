@@ -28,7 +28,15 @@ func (u *UI) tokensPage(w http.ResponseWriter, r *http.Request) {
 func (u *UI) createToken(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	name := strings.TrimSpace(r.Form.Get("name"))
-	plain, meta, err := u.st.CreateAPIToken(r.Context(), name, store.APITokenScopeRead)
+	scope := strings.TrimSpace(r.Form.Get("scope"))
+	if scope == "" {
+		scope = store.APITokenScopeRead
+	}
+	if !store.ValidAPITokenScope(scope) {
+		u.renderTokens(w, r, http.StatusBadRequest, "Token scope must be read or enroll.", "", "")
+		return
+	}
+	plain, meta, err := u.st.CreateAPIToken(r.Context(), name, scope)
 	if err != nil {
 		msg := "Could not create token."
 		status := http.StatusInternalServerError
@@ -43,7 +51,7 @@ func (u *UI) createToken(w http.ResponseWriter, r *http.Request) {
 		u.renderTokens(w, r, status, msg, "", "")
 		return
 	}
-	u.renderTokens(w, r, http.StatusOK, "", plain, meta.Name)
+	u.renderTokensScoped(w, r, http.StatusOK, "", plain, meta.Name, meta.Scope)
 }
 
 func (u *UI) revokeToken(w http.ResponseWriter, r *http.Request) {
@@ -60,6 +68,10 @@ func (u *UI) revokeToken(w http.ResponseWriter, r *http.Request) {
 }
 
 func (u *UI) renderTokens(w http.ResponseWriter, r *http.Request, status int, errMsg, newToken, newTokenName string) {
+	u.renderTokensScoped(w, r, status, errMsg, newToken, newTokenName, "")
+}
+
+func (u *UI) renderTokensScoped(w http.ResponseWriter, r *http.Request, status int, errMsg, newToken, newTokenName, newTokenScope string) {
 	list, err := u.st.ListAPITokens(r.Context())
 	if err != nil {
 		http.Error(w, "internal error", http.StatusInternalServerError)
@@ -81,11 +93,12 @@ func (u *UI) renderTokens(w http.ResponseWriter, r *http.Request, status int, er
 		})
 	}
 	u.render(w, status, page{
-		Title:        "API tokens",
-		Error:        errMsg,
-		CSRF:         sessionFrom(r.Context()).CSRF,
-		Tokens:       rows,
-		NewToken:     newToken,
-		NewTokenName: newTokenName,
+		Title:         "API tokens",
+		Error:         errMsg,
+		CSRF:          sessionFrom(r.Context()).CSRF,
+		Tokens:        rows,
+		NewToken:      newToken,
+		NewTokenName:  newTokenName,
+		NewTokenScope: newTokenScope,
 	}, "tokens")
 }

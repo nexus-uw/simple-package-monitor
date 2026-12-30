@@ -85,6 +85,9 @@ func TestStoreExcludesUninstalledDepsFromSecurityAndBackfillsHoldReason(t *testi
 	if _, err := st.db.ExecContext(ctx, `ALTER TABLE packages DROP COLUMN hold_reason`); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := st.db.ExecContext(ctx, `ALTER TABLE enroll_codes DROP COLUMN bound_name`); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := st.db.ExecContext(ctx, `DELETE FROM schema_migrations WHERE version >= 12`); err != nil {
 		t.Fatal(err)
 	}

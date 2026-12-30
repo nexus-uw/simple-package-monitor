@@ -322,13 +322,17 @@ tr.pkg-group td { background: #f6f6f6; font-weight: 600; font-size: 0.85em; colo
 {{template "shell-start" .}}
 <p><a href="/">Fleet</a></p>
 {{if .NewToken}}
-<p>Created read-only token <strong>{{.NewTokenName}}</strong>. Copy this token now — it will not be shown again:</p>
+<p>Created {{if eq .NewTokenScope "enroll"}}enrollment-key{{else}}read-only{{end}} token <strong>{{.NewTokenName}}</strong>. Copy this token now — it will not be shown again:</p>
 <pre><code>{{.NewToken}}</code></pre>
 {{end}}
 <form method="post" action="/tokens">
 <input type="hidden" name="csrf" value="{{.CSRF}}">
 <label>Token name <input name="name" required pattern="[A-Za-z0-9._-]{1,64}" placeholder="e.g. claude-desktop"></label>
-<button type="submit">Create read-only token</button>
+<label>Scope <select name="scope">
+<option value="read">read (read-only JSON API and /mcp)</option>
+<option value="enroll">enroll (create one-time enrollment keys only)</option>
+</select></label>
+<button type="submit">Create token</button>
 </form>
 <table>
 <tr><th>Name</th><th>Scope</th><th>Created (UTC)</th><th>Last used (UTC)</th><th>Status</th><th></th></tr>

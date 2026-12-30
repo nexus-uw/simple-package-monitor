@@ -10,7 +10,22 @@ spm-server host add web1
 
 Prints a bearer token once. Only the SHA-256 hash is stored. Put the token in the agent's `token=` line. `spm-server host revoke web1` sets `revoked_at` on that host's tokens. The host leaves the fleet until `host add` or enroll uses the name again, which issues a new token on the same row. `spm-server host list` prints names, last seen, agent version, and the OS and arch from the User-Agent. It does not print tokens.
 
-`spm-server enroll-code` prints a code that works once and expires after 15 minutes. On the agent host, `spm-agent enroll --server https://<host> --code <code>` exchanges it and writes the host token. The response of `POST /api/v1/enroll` is `201` and `{"name","token"}`.
+`spm-server enroll-code` prints a code that works once and expires after 15 minutes. On the agent host, `spm-agent enroll --server https://<host> --code <code>` exchanges it and writes the host token. The response of `POST /api/v1/enroll` is `201` and `{"name","token"}`. `spm-agent enroll --code-file PATH` reads the code from a file instead, or from standard input with `--code-file -`, which keeps it out of the process list.
+
+### Enrollment keys from the API
+
+Automation can mint enrollment keys without a login. Create a token with scope `enroll` on the server, in the web UI at `/tokens` or with `spm-server token add --name builder --scope enroll`. It starts with `spm_enroll_`, only its SHA-256 hash is stored, and it can be revoked like a read token. It is accepted only by `POST /api/v1/enroll-keys`; the read-only JSON API and `/mcp` reject it, and read tokens are rejected by `POST /api/v1/enroll-keys`.
+
+```
+curl -sS -X POST https://spm.example.com/api/v1/enroll-keys \
+  -H "Authorization: Bearer $SPM_ENROLL_TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{"hostname":"web2"}'
+```
+
+`201` returns `{"hostname","code","expires_at"}`. The key works once, expires after 15 minutes, and enrolls only a host named `hostname`, through the same `POST /api/v1/enroll` that `spm-agent enroll` uses. If a host with that name already exists, active or revoked, minting returns `409` and creates no key. If the host appears after the key was minted, redeeming it returns `409` and leaves the existing host and its token unchanged; a revoked host is not re-enrolled this way. Re-enrolling a revoked host stays a manual step with `enroll-code`, the Add host page, or `host add`. Redeeming with a different name returns `401` and does not use up the key. The claim is a single conditional update inside the enrollment transaction, so concurrent redemptions of one key enroll at most one host.
+
+The endpoint is rate-limited per token like the read API (60 req/min, burst 20; `429` with `Retry-After`), every response has `Cache-Control: no-store`, each call is recorded in `api_audit_log`, and neither the key nor the bearer token is logged. Missing, invalid, revoked, or wrong-scope tokens get `401`.
 
 ## POST /api/v1/report
 
@@ -68,7 +83,7 @@ spm-server token list
 spm-server token revoke reader
 ```
 
-Tokens use the `spm_ro_` prefix, only their SHA-256 hash is stored in `api_tokens`, and only the `read` scope is supported. Every authenticated JSON API or MCP call is rate-limited per token (60 req/min, burst 20) and recorded in `api_audit_log`.
+Read tokens use the `spm_ro_` prefix and enrollment-key tokens use `spm_enroll_`; only the SHA-256 hash is stored in `api_tokens`. The scopes are `read` and `enroll`. Every authenticated JSON API or MCP call is rate-limited per token (60 req/min, burst 20) and recorded in `api_audit_log`.
 
 Read-only JSON endpoints (require `Authorization: Bearer <token>`; UI cookies and agent host tokens are rejected):
 

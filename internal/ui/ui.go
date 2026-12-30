@@ -73,23 +73,24 @@ func (u *UI) Mount(mux *http.ServeMux) {
 }
 
 type page struct {
-	Title        string
-	Body         string
-	Error        string
-	User         string
-	AskName      bool
-	CSRF         string
-	Rows         []Row
-	Agents       AgentSummary
-	Host         HostPage
-	Trend        Trend
-	Code         string
-	Blurb        string
-	KEVBanner    string
-	RiskSummary  []RiskSummaryItem
-	Tokens       []TokenRow
-	NewToken     string
-	NewTokenName string
+	Title         string
+	Body          string
+	Error         string
+	User          string
+	AskName       bool
+	CSRF          string
+	Rows          []Row
+	Agents        AgentSummary
+	Host          HostPage
+	Trend         Trend
+	Code          string
+	Blurb         string
+	KEVBanner     string
+	RiskSummary   []RiskSummaryItem
+	Tokens        []TokenRow
+	NewToken      string
+	NewTokenName  string
+	NewTokenScope string
 }
 
 func (u *UI) loginForm(w http.ResponseWriter, r *http.Request) {
@@ -181,11 +182,11 @@ func (u *UI) home(w http.ResponseWriter, r *http.Request) {
 	latest := u.agents.EffectiveLatest(fleetAgentVersions(hosts))
 	rows := BuildFleet(hosts, now, u.agents, latest)
 	u.render(w, http.StatusOK, page{
-		Title:     "Fleet",
-		User:      sess.Name,
-		CSRF:      sess.CSRF,
-		Rows:      rows,
-		Agents:    agentSummary(rows, latest),
+		Title:       "Fleet",
+		User:        sess.Name,
+		CSRF:        sess.CSRF,
+		Rows:        rows,
+		Agents:      agentSummary(rows, latest),
 		Trend:       trend,
 		KEVBanner:   KEVBanner(rows),
 		RiskSummary: BuildRiskSummary(rows),
