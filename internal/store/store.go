@@ -251,6 +251,25 @@ func (s *Store) Enroll(ctx context.Context, name, code string) (string, error) {
 	if n != 1 {
 		return "", ErrBadCode
 	}
+	// A key minted by the enrollment-key API is bound to one host name and
+	// only creates a host that does not exist yet. Any failure rolls back
+	// the claim above, so the key stays unused.
+	var bound string
+	if err := tx.QueryRowContext(ctx, `SELECT bound_name FROM enroll_codes WHERE code_hash = ?`, hashSecret(code)).Scan(&bound); err != nil {
+		return "", err
+	}
+	if bound != "" {
+		if bound != name {
+			return "", ErrBadCode
+		}
+		var exists int
+		if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM hosts WHERE name = ?`, name).Scan(&exists); err != nil {
+			return "", err
+		}
+		if exists > 0 {
+			return "", ErrExists
+		}
+	}
 	if err := putHost(ctx, tx, name, tokenHash, now); err != nil {
 		return "", err
 	}

@@ -56,3 +56,25 @@ func TestTokenCLI(t *testing.T) {
 		t.Fatalf("expected revoked status in list: %q", out.String())
 	}
 }
+
+func TestTokenCLIEnrollScope(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	getenv := func(k string) string {
+		if k == "SPM_DATA_DIR" {
+			return dir
+		}
+		return ""
+	}
+	var out, errBuf bytes.Buffer
+	if code := run([]string{"token", "add", "--name", "builder", "--scope", "enroll"}, getenv, &out, &errBuf, ctx); code != 0 {
+		t.Fatalf("token add enroll failed: code=%d stderr=%s", code, errBuf.String())
+	}
+	if plain := strings.TrimSpace(out.String()); !strings.HasPrefix(plain, "spm_enroll_") {
+		t.Fatalf("unexpected token stdout: %q", plain)
+	}
+	out.Reset()
+	if code := run([]string{"token", "list"}, getenv, &out, &errBuf, ctx); code != 0 || !strings.Contains(out.String(), "\tenroll\t") {
+		t.Fatalf("token list: code=%d out=%q", code, out.String())
+	}
+}

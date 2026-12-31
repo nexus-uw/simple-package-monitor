@@ -60,10 +60,11 @@ func runEnroll(args []string, stdout, stderr io.Writer) int {
 	fs.SetOutput(stderr)
 	serverURL := fs.String("server", "", "https origin of the spm server")
 	code := fs.String("code", "", "one-time enroll code from spm-server enroll-code")
+	codeFile := fs.String("code-file", "", "read the one-time enroll code from this file, or - for standard input (keeps the code out of the process list)")
 	configPath := fs.String("config", config.DefaultPath, "path to agent.conf")
 	noSystemd := fs.Bool("no-systemd", false, "do not enable spm-agent.timer")
 	fs.Usage = func() {
-		fmt.Fprintf(stderr, "Usage: spm-agent enroll --server https://host --code CODE [--config %s] [--no-systemd]\n\n", config.DefaultPath)
+		fmt.Fprintf(stderr, "Usage: spm-agent enroll --server https://host (--code CODE | --code-file PATH|-) [--config %s] [--no-systemd]\n\n", config.DefaultPath)
 		fmt.Fprintf(stderr, "Exchange a one-time code for a host token, write agent.conf, and enable the timer.\n")
 		fmt.Fprintf(stderr, "Run this once as root on the agent host. The token is not printed.\n\n")
 		fs.PrintDefaults()
@@ -74,9 +75,22 @@ func runEnroll(args []string, stdout, stderr io.Writer) int {
 		}
 		return 2
 	}
-	if fs.NArg() != 0 || strings.TrimSpace(*serverURL) == "" || strings.TrimSpace(*code) == "" {
+	if fs.NArg() != 0 || strings.TrimSpace(*serverURL) == "" || (strings.TrimSpace(*code) == "") == (strings.TrimSpace(*codeFile) == "") {
 		fs.Usage()
 		return 2
+	}
+	enrollCode := *code
+	if strings.TrimSpace(*codeFile) != "" {
+		var err error
+		enrollCode, err = readCodeFile(strings.TrimSpace(*codeFile))
+		if err != nil {
+			fmt.Fprintf(stderr, "spm-agent: %s\n", err.Error())
+			return 1
+		}
+		if enrollCode == "" {
+			fmt.Fprintf(stderr, "spm-agent: enroll code is empty\n")
+			return 1
+		}
 	}
 	name, err := hostName()
 	if err != nil || !validHostName(name) {
@@ -93,7 +107,7 @@ func runEnroll(args []string, stdout, stderr io.Writer) int {
 	if httpClient != nil {
 		client = httpClient()
 	}
-	token, err := push.Enroll(ctx, client, *serverURL, name, *code)
+	token, err := push.Enroll(ctx, client, *serverURL, name, enrollCode)
 	if err != nil {
 		fmt.Fprintf(stderr, "spm-agent: %s\n", err.Error())
 		return 1
@@ -125,4 +139,31 @@ func validHostName(name string) bool {
 		}
 	}
 	return true
+}
+
+// maxCodeFileBytes bounds the enroll code read from a file or standard input.
+const maxCodeFileBytes = 4 << 10
+
+// readCodeFile returns the trimmed enroll code stored in path, or read from
+// standard input when path is "-". Errors do not include the code.
+func readCodeFile(path string) (string, error) {
+	var r io.Reader
+	if path == "-" {
+		r = os.Stdin
+	} else {
+		f, err := os.Open(path)
+		if err != nil {
+			return "", fmt.Errorf("reading enroll code file: %w", err)
+		}
+		defer f.Close()
+		r = f
+	}
+	b, err := io.ReadAll(io.LimitReader(r, maxCodeFileBytes+1))
+	if err != nil {
+		return "", errors.New("reading enroll code failed")
+	}
+	if len(b) > maxCodeFileBytes {
+		return "", errors.New("enroll code input is too long")
+	}
+	return strings.TrimSpace(string(b)), nil
 }
