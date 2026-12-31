@@ -34,6 +34,10 @@ func TestEnrollWritesConfigAndEnablesTimer(t *testing.T) {
 		chownUID, chownGID = uid, gid
 		return nil
 	}
+	prevStart := startFirstReport
+	t.Cleanup(func() { startFirstReport = prevStart })
+	startFirstReport = func(context.Context) error { return nil }
+
 	var timer []string
 	enableTimer = func(context.Context) error {
 		timer = append(timer, "enable", "--now", timerUnit)
@@ -116,6 +120,104 @@ func TestEnrollWritesConfigAndEnablesTimer(t *testing.T) {
 	}
 	if _, err := os.Stat(missing); !os.IsNotExist(err) {
 		t.Fatal("config written without the spm group")
+	}
+}
+
+func TestEnrollFirstReport(t *testing.T) {
+	cases := []struct {
+		name       string
+		noSystemd  bool
+		timerErr   error
+		startErr   error
+		wantExit   int
+		wantCalls  string
+		wantQueued bool
+	}{
+		{name: "starts after enabling timers", wantCalls: "enable timers,start report", wantQueued: true},
+		{name: "no systemd", noSystemd: true},
+		{name: "start fails", startErr: errors.New("start failed"), wantCalls: "enable timers,start report"},
+		{name: "enable fails", timerErr: errors.New("enable failed"), wantExit: 1, wantCalls: "enable timers"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			ts, code := enrollServer(t)
+			conf := filepath.Join(t.TempDir(), "agent.conf")
+			prevClient, prevHost, prevTimer, prevStart := httpClient, hostName, enableTimer, startFirstReport
+			prevGroup, prevChown := config.SPMGroup, config.ChownFile
+			t.Cleanup(func() {
+				httpClient, hostName, enableTimer, startFirstReport = prevClient, prevHost, prevTimer, prevStart
+				config.SPMGroup, config.ChownFile = prevGroup, prevChown
+			})
+			httpClient = ts.Client
+			hostName = func() (string, error) { return "web1", nil }
+			config.SPMGroup = func() (int, error) { return 42, nil }
+			config.ChownFile = func(string, int, int) error { return nil }
+
+			var calls []string
+			enableTimer = func(context.Context) error {
+				calls = append(calls, "enable timers")
+				return tc.timerErr
+			}
+			startFirstReport = func(context.Context) error {
+				calls = append(calls, "start report")
+				if cfg, err := config.Load(conf); err != nil || cfg.Token == "" {
+					t.Errorf("report started before config was written: %v", err)
+				}
+				return tc.startErr
+			}
+
+			args := []string{"enroll", "--server", ts.URL, "--code", code, "--config", conf}
+			if tc.noSystemd {
+				args = append(args, "--no-systemd")
+			}
+			var out, errBuf bytes.Buffer
+			if c := run(args, &out, &errBuf, 0); c != tc.wantExit {
+				t.Fatalf("exit %d, want %d; stdout %s stderr %s", c, tc.wantExit, out.String(), errBuf.String())
+			}
+			if got := strings.Join(calls, ","); got != tc.wantCalls {
+				t.Fatalf("calls %q, want %q", got, tc.wantCalls)
+			}
+			if got := strings.Contains(out.String(), "first report queued"); got != tc.wantQueued {
+				t.Fatalf("queued message = %v, want %v; stdout %s", got, tc.wantQueued, out.String())
+			}
+			if tc.startErr != nil {
+				if !strings.Contains(errBuf.String(), "warning:") || !strings.Contains(errBuf.String(), tc.startErr.Error()) {
+					t.Fatalf("missing warning; stderr %s", errBuf.String())
+				}
+			} else if tc.timerErr != nil {
+				if !strings.Contains(errBuf.String(), "config written, but enable failed") {
+					t.Fatalf("missing timer error; stderr %s", errBuf.String())
+				}
+			} else if errBuf.Len() != 0 {
+				t.Fatalf("unexpected stderr %s", errBuf.String())
+			}
+			if cfg, err := config.Load(conf); err != nil || cfg.Token == "" {
+				t.Fatalf("config %v", err)
+			}
+		})
+	}
+}
+
+func TestStartFirstReportCommand(t *testing.T) {
+	dir := t.TempDir()
+	log := filepath.Join(dir, "args")
+	script := `#!/bin/sh
+for arg in "$@"; do echo "$arg"; done > "$SPM_TEST_SYSTEMCTL_LOG"
+`
+	if err := os.WriteFile(filepath.Join(dir, "systemctl"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("SPM_TEST_SYSTEMCTL_LOG", log)
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	if err := startFirstReport(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	got, err := os.ReadFile(log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(got) != "start\n--no-block\nspm-agent.service\n" {
+		t.Fatalf("systemctl args %q", got)
 	}
 }
 

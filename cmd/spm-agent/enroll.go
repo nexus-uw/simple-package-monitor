@@ -36,6 +36,12 @@ var enableTimer = func(ctx context.Context) error {
 	return systemctl(ctx, "enable", bootTimerUnit)
 }
 
+// startFirstReport queues a report without waiting for it to finish.
+// Tests replace it.
+var startFirstReport = func(ctx context.Context) error {
+	return systemctl(ctx, "start", "--no-block", "spm-agent.service")
+}
+
 func systemctl(ctx context.Context, args ...string) error {
 	cmd := exec.CommandContext(ctx, "systemctl", args...)
 	cmd.Stdout = io.Discard
@@ -62,10 +68,10 @@ func runEnroll(args []string, stdout, stderr io.Writer) int {
 	code := fs.String("code", "", "one-time enroll code from spm-server enroll-code")
 	codeFile := fs.String("code-file", "", "read the one-time enroll code from this file, or - for standard input (keeps the code out of the process list)")
 	configPath := fs.String("config", config.DefaultPath, "path to agent.conf")
-	noSystemd := fs.Bool("no-systemd", false, "do not enable spm-agent.timer")
+	noSystemd := fs.Bool("no-systemd", false, "do not enable timers or queue the first report")
 	fs.Usage = func() {
 		fmt.Fprintf(stderr, "Usage: spm-agent enroll --server https://host (--code CODE | --code-file PATH|-) [--config %s] [--no-systemd]\n\n", config.DefaultPath)
-		fmt.Fprintf(stderr, "Exchange a one-time code for a host token, write agent.conf, and enable the timer.\n")
+		fmt.Fprintf(stderr, "Exchange a one-time code for a host token, write agent.conf, enable the timers, and queue the first report.\n")
 		fmt.Fprintf(stderr, "Run this once as root on the agent host. The token is not printed.\n\n")
 		fs.PrintDefaults()
 	}
@@ -116,13 +122,24 @@ func runEnroll(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "spm-agent: writing config: %s\n", err.Error())
 		return 1
 	}
+	var startErr error
 	if !*noSystemd {
 		if err := enableTimer(ctx); err != nil {
 			fmt.Fprintf(stderr, "spm-agent: config written, but %s\n", err.Error())
 			return 1
 		}
+		// The config is written and the timers are on, so a failure here
+		// only delays the first report until the next scheduled run.
+		startErr = startFirstReport(ctx)
 	}
 	fmt.Fprintf(stdout, "enrolled %s\n", name)
+	if !*noSystemd {
+		if startErr != nil {
+			fmt.Fprintf(stderr, "spm-agent: warning: could not queue the first report: %s\n", startErr.Error())
+		} else {
+			fmt.Fprintln(stdout, "first report queued")
+		}
+	}
 	return 0
 }
 
